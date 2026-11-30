@@ -104,22 +104,37 @@ def cover_crop_box(
     base_w = max(1, int(round(crop_w)))
     base_h = max(1, int(round(crop_h)))
 
-    best: tuple[float, float, int, int] | None = None
-    for dw in (-1, 0, 1):
-        for dh in (-1, 0, 1):
-            w = base_w + dw
-            h = base_h + dh
-            if w < 1 or h < 1 or w > img_w or h > img_h:
-                continue
-            aspect_err = abs(w - h * aspect)
-            size_err = abs(w - crop_w) + abs(h - crop_h)
-            key = (round(aspect_err, 9), round(size_err, 9))
-            if best is None or key < best[:2]:
-                best = (key[0], key[1], w, h)
-    if best is None:
-        best = (0.0, 0.0, base_w, base_h)
+    # Integer crops cannot match every aspect exactly. Derive the second side from
+    # the first and try a small neighbourhood so wide/tall slots stay accurate too.
+    candidates: set[tuple[int, int]] = set()
+    for dh in range(-3, 4):
+        h = base_h + dh
+        if 1 <= h <= img_h:
+            w = int(round(h * aspect))
+            if 1 <= w <= img_w:
+                candidates.add((w, h))
+    for dw in range(-3, 4):
+        w = base_w + dw
+        if 1 <= w <= img_w:
+            h = int(round(w / aspect))
+            if 1 <= h <= img_h:
+                candidates.add((w, h))
+    if not candidates:
+        w = min(img_w, max(1, base_w))
+        h = min(img_h, max(1, base_h))
+        candidates.add((w, h))
 
-    _, _, crop_w_i, crop_h_i = best
+    def score(pair: tuple[int, int]) -> tuple[float, float]:
+        w, h = pair
+        relative_aspect_error = abs((w / h) - aspect) / aspect
+        size_error = abs(w - crop_w) / crop_w + abs(h - crop_h) / crop_h
+        return (relative_aspect_error, size_error)
+
+    # Prefer an almost exact aspect match; allow up to 1 % crop-size deviation,
+    # which is invisible in print but avoids visible stretching.
+    feasible = [pair for pair in candidates if score(pair)[1] <= 0.01]
+    pool = feasible or list(candidates)
+    crop_w_i, crop_h_i = min(pool, key=score)
     max_x = max(0, img_w - crop_w_i)
     max_y = max(0, img_h - crop_h_i)
     left = int(round(fx * max_x))

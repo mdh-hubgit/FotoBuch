@@ -180,11 +180,17 @@ def apply_page_layout(spread: Spread, side: str, layout_id: str) -> None:
     if page_no is None:
         raise ValueError(f"spread has no {side} page")
 
-    old_photo_ids = [
-        slot.photo_id
-        for slot in spread.slots
-        if slot.role == "photo" and side_for_slot(spread, slot) == side and slot.photo_id
-    ]
+    if spread.spread_layout == "hero":
+        # The hero slot covers both pages; keep its photo and drop the full-spread slot.
+        old_photo_ids = [s.photo_id for s in spread.slots if s.role == "photo" and s.photo_id]
+        spread.slots = []
+        spread.spread_layout = "none"
+    else:
+        old_photo_ids = [
+            slot.photo_id
+            for slot in spread.slots
+            if slot.role == "photo" and side_for_slot(spread, slot) == side and slot.photo_id
+        ]
     kept = [
         slot for slot in spread.slots
         if not (slot.role == "photo" and side_for_slot(spread, slot) == side)
@@ -198,15 +204,17 @@ def apply_page_layout(spread: Spread, side: str, layout_id: str) -> None:
         spread.page_layouts.left = layout_id
     else:
         spread.page_layouts.right = layout_id
-    if spread.spread_layout == "hero":
-        spread.spread_layout = "none"
 
 
 def apply_spread_layout(spread: Spread, layout_id: str) -> None:
     if layout_id not in SPREAD_LAYOUTS:
         raise ValueError(f"unknown spread layout: {layout_id}")
     if layout_id == "none":
-        spread.slots = [s for s in spread.slots if s.role != "background"]
+        if spread.spread_layout == "hero":
+            # Hero replaced every page slot, so removing it clears them all.
+            spread.slots = []
+        else:
+            spread.slots = [s for s in spread.slots if s.role != "background"]
         spread.spread_layout = "none"
         return
     if layout_id == "hero":

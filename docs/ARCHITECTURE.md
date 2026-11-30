@@ -131,9 +131,26 @@ Slots verteilt; überzählige Slots bleiben leer. Texte bleiben unberührt.
 - Cover: Umschlagzugabe 15 mm; Rückenbreite aus Formel + Override.
 - Barcode-Fläche auf der Rückseite freihalten.
 
-Wichtig: Die Rückenbreite ist eine Schätzung (Papierstärke × Seiten/2 + Deckelzugabe) und muss
-mit dem CEWE-Vorlagen-Generator abgeglichen werden. Die App zeigt das als Hinweis und erlaubt
-einen manuellen Override.
+### CEWE-Quellenlage (Stand 30.11.2026)
+
+Belegt durch die CEWE-Anleitung „CEWE FOTOBUCH mit Adobe® InDesign® gestalten“
+(`User_Guide-CEWE_FOTOBUCH_mit_Adobe_InDesign_gestalten-3.pdf`):
+
+- Innenseiten haben außen **3 mm Beschnittzugabe**.
+- Cover-Dateien haben je nach Produkt **10–15 mm Beschnitt- bzw. Umschlagszugabe**.
+- Mindestens **26 Seiten**, danach nur **4er-Schritte** (30, 34, 38, …).
+- Erste Innenseite ist eine **Einzelseite rechts**, die letzte Seite liegt **links**.
+- Arbeitsfarbraum **sRGB**, PDF-Version **1.3**, Schriften eingebettet.
+- Bilder: **300 dpi empfohlen**, mindestens **90 dpi** werden akzeptiert.
+- CEWE fügt produktionsseitig eine weiße Doppelseite mit Barcode hinzu; auf dem Cover
+  ist eine Barcode-Fläche auf der Infoebene vorgesehen.
+
+Nicht offiziell belegt und deshalb als Annahme markiert:
+
+- Genaue Rückenstärke je Papiersorte und Seitenzahl (Formel + manueller Override).
+- Umschlagzugabe von 15 mm für dieses konkrete Hardcover-Produkt (CEWE nennt 10–15 mm).
+- Maximale Seitenzahl 202 (Produktseite, nicht in der InDesign-Anleitung).
+- Die Rückenformel zählt die von CEWE ergänzte weiße Doppelseite nicht mit.
 
 ## API
 
