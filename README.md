@@ -42,9 +42,15 @@ Für den Produktionsbetrieb `cd frontend && pnpm build`; FastAPI liefert dann
 2. Fotos über die Ablage unten importieren (JPG, PNG, WEBP, TIFF, BMP).
 3. Spread wählen, Layout anwenden, Fotos per Drag & Drop zuweisen.
 4. Bildausschnitt im Reiter **Bild** justieren, Texte im Reiter **Text** platzieren.
-5. **Prüfung** ausführen; Fehler beheben, Warnungen bewerten.
+5. **Prüfung** ausführen; Fehler beheben, Warnungen bewerten. Fehler blockieren den Export.
 6. **Export** starten und ZIP mit `inside.pdf`, `cover.pdf`, `preflight.json` herunterladen.
 7. Beide PDFs bei CEWE hochladen.
+
+Eine Demo mit allen fünf Layouts erzeugt:
+
+```bash
+.venv/bin/python scripts/seed_demo.py
+```
 
 ## Projekt- und Exportdaten
 
