@@ -1,0 +1,340 @@
+"""Tests for render.py, cover.py, preflight.py, export.py."""
+from __future__ import annotations
+
+import json
+import shutil
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from pypdf import PdfReader
+
+from app import cover, export, layouts, preflight, render, storage
+from app.geometry import mm_to_pt
+from app.models import PhotoAsset, Project, TextElement
+from app.presets import cover_geometry, get_preset, spine_mm
+
+PRESET_ID = "cewe-fotobuch-xl-30x30-hardcover"
+MM_TOL = 0.5  # pt tolerance
+
+# --------------------------------------------------------------- helpers
+
+def _make_photo(path: Path, width: int = 2000, height: int = 1600,
+                color=(40, 120, 200)) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (width, height), color).save(path, "JPEG", quality=92)
+    return path
+
+
+def _make_project(tmp_path: Path, monkeypatch, page_count: int = 26,
+                  with_photo: bool = True, project_id: str = "test-proj-abc123") -> Project:
+    preset = get_preset(PRESET_ID)
+    proj_dir = tmp_path / project_id
+    (proj_dir / "photos").mkdir(parents=True, exist_ok=True)
+    (proj_dir / "thumbnails").mkdir(parents=True, exist_ok=True)
+    (proj_dir / "exports").mkdir(parents=True, exist_ok=True)
+
+    photos: list[PhotoAsset] = []
+    if with_photo:
+        photo_file = _make_photo(proj_dir / "photos" / "photo1.jpg")
+        data = photo_file.read_bytes()
+        import hashlib
+        with Image.open(photo_file) as im:
+            w, h = im.size
+        photos.append(PhotoAsset(
+            id="photo1", filename="photo1.jpg", original_name="photo1.jpg",
+            width=w, height=h, mime="image/jpeg", bytes=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+        ))
+    (proj_dir / "photos.json").write_text(
+        json.dumps([p.model_dump(mode="json") for p in photos]), encoding="utf-8"
+    )
+
+    spreads = layouts.default_spreads(page_count)
+    if with_photo:
+        for spread in spreads:
+            for slot in spread.slots:
+                slot.photo_id = "photo1"
+
+    project = Project(
+        id=project_id, title="Testbuch", preset_id=PRESET_ID,
+        page_count=page_count, spreads=spreads,
+    )
+    project.cover.title = "Testbuch"
+    project.cover.subtitle = "Untertitel"
+    project.cover.spine_text = "Testbuch"
+    if with_photo:
+        project.cover.front_photo_id = "photo1"
+        project.cover.back_photo_id = "photo1"
+    # add a text element on a middle spread
+    project.spreads[1].texts.append(TextElement(
+        id="t1", rect=[20.0, 20.0, 280.0, 60.0], content="Hallo Welt",
+        font="serif", size_pt=18.0, color="#111111", align="left", valign="top",
+        weight="normal", italic=False,
+    ))
+
+    (proj_dir / "project.json").write_text(
+        json.dumps(project.model_dump(mode="json")), encoding="utf-8"
+    )
+    monkeypatch.setattr(storage, "PROJECTS_DIR", tmp_path)
+    return project
+
+
+def _embedded_fonts(reader: PdfReader) -> list[str]:
+    names = []
+    for page in reader.pages:
+        res = page.get("/Resources")
+        if not res:
+            continue
+        fonts = res.get("/Font")
+        if not fonts:
+            continue
+        for _key, font in fonts.items():
+            base = font.get("/BaseFont")
+            descriptor = font.get("/FontDescriptor")
+            embedded = bool(
+                descriptor and (
+                    descriptor.get("/FontFile") or descriptor.get("/FontFile2")
+                    or descriptor.get("/FontFile3")
+                )
+            )
+            if embedded:
+                names.append(str(base))
+    return names
+
+
+def _has_image(reader: PdfReader, page_index: int) -> bool:
+    page = reader.pages[page_index]
+    res = page.get("/Resources") or {}
+    xobj = res.get("/XObject") or {}
+    return any(obj.get("/Subtype") == "/Image" for obj in xobj.values())
+
+
+# ------------------------------------------------------------------ tests
+
+def test_spread_preview_png(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch)
+    preset = get_preset(PRESET_ID)
+    png = render.render_spread_preview(project, preset, 0, width_px=800)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    img = Image.open(__import__("io").BytesIO(png))
+    assert img.format == "PNG"
+    assert img.width == 800
+    assert img.height == 400  # 600x300 mm spread
+
+
+def test_inside_pdf_page_count_size_boxes_fonts_images(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch, page_count=26)
+    preset = get_preset(PRESET_ID)
+    out = tmp_path / "inside.pdf"
+
+    stats = render.render_inside_pdf(project, preset, out)
+    assert out.is_file()
+
+    # stats
+    assert stats["pages"] == 26
+    assert stats["images"] >= 1
+    assert stats["bytes"] == out.stat().st_size
+
+    reader = PdfReader(str(out))
+    # page count = N inside pages
+    assert len(reader.pages) == 26
+    # PDF version 1.3
+    assert out.read_bytes().startswith(b"%PDF-1.3")
+
+    trim_mm = preset.trim_mm[0]
+    bleed = preset.bleed_mm
+    page_pt = mm_to_pt(trim_mm + 2 * bleed)  # 306 mm
+    trim_inset_pt = mm_to_pt(bleed)          # 3 mm
+
+    for page in reader.pages:
+        # MediaBox == BleedBox == 306x306mm
+        mb = page.mediabox
+        bb = page.bleedbox
+        assert abs(float(mb.width) - page_pt) < MM_TOL
+        assert abs(float(mb.height) - page_pt) < MM_TOL
+        assert abs(float(mb.left) - 0.0) < MM_TOL
+        assert abs(float(mb.bottom) - 0.0) < MM_TOL
+        assert abs(float(bb.width) - page_pt) < MM_TOL
+        assert abs(float(bb.height) - page_pt) < MM_TOL
+        # TrimBox inset 3mm, 300x300mm
+        tb = page.trimbox
+        assert abs(float(tb.left) - trim_inset_pt) < MM_TOL
+        assert abs(float(tb.bottom) - trim_inset_pt) < MM_TOL
+        assert abs(float(tb.width) - mm_to_pt(trim_mm)) < MM_TOL
+        assert abs(float(tb.height) - mm_to_pt(trim_mm)) < MM_TOL
+
+    # embedded fonts (Liberation) + embedded images
+    fonts = _embedded_fonts(reader)
+    assert fonts, "expected embedded fonts"
+    assert any("Liberation" in f for f in fonts)
+    assert _has_image(reader, 0), "expected embedded image on first page"
+
+    # page order: printed pages 1..N; page 1 = right of first spread
+    # rendered page 0 (printed page 1) has content from spread0 right page
+    assert len(reader.pages) == len(layouts.page_numbers(project.spreads))
+
+
+def test_inside_pdf_page_order_first_right_last_left(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch, page_count=26)
+    preset = get_preset(PRESET_ID)
+    out = tmp_path / "inside.pdf"
+    render.render_inside_pdf(project, preset, out)
+    reader = PdfReader(str(out))
+    nums = layouts.page_numbers(project.spreads)
+    assert nums == list(range(1, 27))
+    assert len(reader.pages) == len(nums)
+
+
+def test_cover_pdf_size_boxes(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch, page_count=26)
+    preset = get_preset(PRESET_ID)
+    out = tmp_path / "cover.pdf"
+
+    stats = cover.render_cover_pdf(project, preset, out)
+    assert out.is_file()
+    assert stats["pages"] == 1
+    assert stats["bytes"] == out.stat().st_size
+    assert stats["spine_mm"] == spine_mm(preset, project.page_count, project.spine_override_mm)
+    assert stats["spine_mm"] > 0  # spine width estimate exposed
+
+    geo = cover_geometry(preset, project.page_count, project.spine_override_mm)
+    width_pt = mm_to_pt(geo["width_mm"])
+    height_pt = mm_to_pt(geo["height_mm"])
+
+    reader = PdfReader(str(out))
+    assert len(reader.pages) == 1
+    assert out.read_bytes().startswith(b"%PDF-1.3")
+    page = reader.pages[0]
+    assert abs(float(page.mediabox.width) - width_pt) < MM_TOL
+    assert abs(float(page.mediabox.height) - height_pt) < MM_TOL
+    assert abs(float(page.bleedbox.width) - width_pt) < MM_TOL
+    assert abs(float(page.bleedbox.height) - height_pt) < MM_TOL
+    # TrimBox = visible cover area (wrap inset)
+    tb = page.trimbox
+    assert abs(float(tb.left) - mm_to_pt(geo["trim_box"][0])) < MM_TOL
+    assert abs(float(tb.bottom) - mm_to_pt(geo["height_mm"] - geo["trim_box"][3])) < MM_TOL
+    assert abs(float(tb.width) - mm_to_pt(geo["trim_box"][2] - geo["trim_box"][0])) < MM_TOL
+    assert abs(float(tb.height) - mm_to_pt(geo["trim_box"][3] - geo["trim_box"][1])) < MM_TOL
+    # fonts embedded
+    assert any("Liberation" in f for f in _embedded_fonts(reader))
+
+
+def test_preflight_report(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch, page_count=26)
+    preset = get_preset(PRESET_ID)
+
+    report = preflight.run_preflight(project, preset)
+    assert isinstance(report.ok, bool)
+    assert report.ok  # no errors for a valid, well-populated project
+    assert report.errors == []
+    # infos: page count, spread count, image count
+    codes = {i.code for i in report.infos}
+    assert "page_count" in codes
+    assert "spread_count" in codes
+    assert "image_count" in codes
+    assert report.stats["page_count"] == 26
+    assert report.stats["spread_count"] == len(project.spreads)
+    assert report.stats["image_count"] >= 1
+    # spine not confirmed -> warning
+    assert any(w.code == "spine_unconfirmed" for w in report.warnings)
+    # valid page count
+    assert preset.min_pages <= project.page_count <= preset.max_pages
+
+
+def test_preflight_invalid_page_count_and_missing_photo(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch, page_count=26)
+    preset = get_preset(PRESET_ID)
+    # invalid page count
+    project.page_count = 25
+    report = preflight.run_preflight(project, preset)
+    assert not report.ok
+    assert any(e.code == "invalid_page_count" for e in report.errors)
+
+    # missing photo id
+    project.page_count = 26
+    project.spreads[1].slots[0].photo_id = "does-not-exist"
+    report = preflight.run_preflight(project, preset)
+    assert not report.ok
+    assert any(e.code == "missing_photo_id" for e in report.errors)
+
+
+def test_full_export_job_produces_zip(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch, page_count=26)
+    # reset the file on disk (helper wrote it before we tweaked nothing else)
+    proj_dir = tmp_path / project.id
+    (proj_dir / "project.json").write_text(
+        json.dumps(project.model_dump(mode="json")), encoding="utf-8"
+    )
+
+    job_id = export.start_export(project.id)
+    assert isinstance(job_id, str) and job_id
+
+    deadline = time.time() + 60
+    job = export.get_job(job_id)
+    while job.status in ("queued", "running") and time.time() < deadline:
+        time.sleep(0.05)
+        job = export.get_job(job_id)
+
+    assert job.status == "done", f"job failed: {job.error}"
+    assert job.progress == 1.0
+    assert set(job.files) == {"inside.pdf", "cover.pdf", "preflight.json"}
+
+    zip_path = export.job_zip_path(job_id)
+    assert zip_path.is_file()
+    assert zip_path.name == f"fotobuch-{project.id}.zip"
+
+    with zipfile.ZipFile(zip_path) as zf:
+        names = set(zf.namelist())
+        assert {"inside.pdf", "cover.pdf", "preflight.json"} <= names
+        # inside.pdf page count
+        inside_bytes = zf.read("inside.pdf")
+        assert inside_bytes.startswith(b"%PDF-1.3")
+        # preflight.json is valid JSON report
+        report = json.loads(zf.read("preflight.json"))
+        assert "ok" in report and "errors" in report and "warnings" in report
+        # cover pdf
+        assert zf.read("cover.pdf").startswith(b"%PDF-1.3")
+
+    # verify inside page count via pypdf on extracted bytes
+    import io
+    reader = PdfReader(io.BytesIO(inside_bytes))
+    assert len(reader.pages) == 26
+
+    # cleanup temp export dir
+    shutil.rmtree(zip_path.parent, ignore_errors=True)
+
+
+def test_project_summary_uses_cover_photo_thumbnail(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch)
+    summaries = storage.list_projects()
+    assert summaries[0].id == project.id
+    assert summaries[0].cover_thumb_url == (
+        f"/api/projects/{project.id}/photos/photo1/thumbnail"
+    )
+
+
+def test_export_error_status(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "PROJECTS_DIR", tmp_path)
+    project = storage.create_project("Exportfehler", PRESET_ID, 26)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(render, "render_inside_pdf", boom)
+    job_id = export.start_export(project.id)
+    deadline = time.time() + 30
+    job = export.get_job(job_id)
+    while job.status in ("queued", "running") and time.time() < deadline:
+        time.sleep(0.05)
+        job = export.get_job(job_id)
+    assert job.status == "error"
+    assert "kaputt" in (job.error or "")
+
+
+def test_export_missing_project_raises(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "PROJECTS_DIR", tmp_path)
+    with pytest.raises(FileNotFoundError):
+        export.start_export("nonexistent-project-xyz")

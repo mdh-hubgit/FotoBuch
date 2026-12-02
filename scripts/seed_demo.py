@@ -153,6 +153,7 @@ def main() -> None:
 
     project.cover.front_photo_id = wide[3]
     project.cover.back_photo_id = wide[0]
+    project.cover.spine_photo_id = tall[3]
     project.cover.title = "Sommer 2026"
     project.cover.subtitle = "Ein Jahr am Meer"
     project.cover.spine_text = "SOMMER 2026"

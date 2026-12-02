@@ -1,0 +1,786 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  addPages,
+  ApiError,
+  getLayouts,
+  getPresets,
+  getProject,
+  listPhotos,
+  previewUrl,
+  runPreflight,
+  saveProject,
+  uploadPhoto,
+} from "../api";
+import type {
+  Cover,
+  ImageSlot,
+  InspectorTab,
+  LayoutsResponse,
+  PhotoAsset,
+  PreflightReport,
+  Preset,
+  Project,
+  Rect,
+  Selection,
+  Spread,
+  TextElement,
+} from "../types";
+import {
+  applyPageLayout,
+  applySpreadLayout,
+  clone,
+  findSlot,
+  findText,
+  projectPreset,
+  spreadLabel,
+  uid,
+} from "../utils";
+import ExportModal from "./ExportModal";
+import Inspector from "./Inspector";
+import PhotoTray from "./PhotoTray";
+import SpreadCanvas from "./SpreadCanvas";
+
+interface Props {
+  projectId: string;
+  onBack: () => void;
+}
+
+const FALLBACK_LAYOUTS: LayoutsResponse = {
+  page: [
+    { id: "blank", label: "Leer", scope: "page", slots: [] },
+    { id: "single", label: "1 Foto", scope: "page", slots: [[10, 10, 290, 290]] },
+    {
+      id: "duo",
+      label: "2 Fotos",
+      scope: "page",
+      slots: [
+        [10, 10, 145, 290],
+        [155, 10, 290, 290],
+      ],
+    },
+    {
+      id: "quad",
+      label: "4 Fotos",
+      scope: "page",
+      slots: [
+        [10, 10, 145, 145],
+        [155, 10, 290, 145],
+        [10, 155, 145, 290],
+        [155, 155, 290, 290],
+      ],
+    },
+  ],
+  spread: [
+    { id: "none", label: "Kein Spread-Layout", scope: "spread", mode: "none", slots: [] },
+    {
+      id: "hero",
+      label: "Foto auf Doppelseite",
+      scope: "spread",
+      mode: "replace",
+      slots: [[-3, -3, 603, 303]],
+    },
+    {
+      id: "background",
+      label: "Foto als Hintergrund",
+      scope: "spread",
+      mode: "background",
+      slots: [[-3, -3, 603, 303]],
+    },
+  ],
+};
+
+type SaveStatus = "saved" | "saving" | "error";
+
+export default function Editor({ projectId, onBack }: Props) {
+  const [project, setProject] = useState<Project | null>(null);
+  const [photos, setPhotos] = useState<PhotoAsset[]>([]);
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [layouts, setLayouts] = useState<LayoutsResponse>(FALLBACK_LAYOUTS);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadWarning, setLoadWarning] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [spreadIndex, setSpreadIndex] = useState(0);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [tab, setTab] = useState<InspectorTab>("layout");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [preflight, setPreflight] = useState<PreflightReport | null>(null);
+  const [preflightBusy, setPreflightBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [past, setPast] = useState<Project[]>([]);
+  const [future, setFuture] = useState<Project[]>([]);
+  const [zoom, setZoom] = useState(1);
+  const [baseScale, setBaseScale] = useState(0.5);
+  const [toast, setToast] = useState<string | null>(null);
+  const [addingPages, setAddingPages] = useState(false);
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const latestRef = useRef<Project | null>(null);
+  const skipSaveRef = useRef(true);
+  const saveRevRef = useRef(0);
+
+  /* --------------------------------- Load ---------------------------------- */
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    setLoadWarning(null);
+    setProject(null);
+    latestRef.current = null;
+    setPast([]);
+    setFuture([]);
+    setSpreadIndex(0);
+    setSelection(null);
+    setPreflight(null);
+
+    (async () => {
+      try {
+        const loaded = await getProject(projectId);
+        if (cancelled) return;
+        const [photosResult, presetsResult, layoutsResult] = await Promise.allSettled([
+          listPhotos(projectId),
+          getPresets(),
+          getLayouts(),
+        ]);
+        if (cancelled) return;
+
+        const warnings: string[] = [];
+        if (photosResult.status === "fulfilled") setPhotos(photosResult.value);
+        else warnings.push("Fotoliste nicht verfügbar");
+        if (presetsResult.status === "fulfilled") setPresets(presetsResult.value);
+        else warnings.push("Presets nicht verfügbar");
+        if (layoutsResult.status === "fulfilled") {
+          setLayouts(layoutsResult.value);
+        } else {
+          setLayouts(FALLBACK_LAYOUTS);
+          warnings.push("Layout-Vorlagen nicht verfügbar (Standard verwendet)");
+        }
+        if (warnings.length) setLoadWarning(warnings.join(" · "));
+
+        latestRef.current = loaded;
+        skipSaveRef.current = true;
+        setProject(loaded);
+        setSaveStatus("saved");
+        setLoading(false);
+      } catch (err) {
+        if (cancelled) return;
+        setLoadError(
+          err instanceof ApiError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : "Projekt konnte nicht geladen werden.",
+        );
+        setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, reloadToken]);
+
+  /* -------------------------------- Autosave -------------------------------- */
+
+  useEffect(() => {
+    if (!project) return;
+    if (skipSaveRef.current) {
+      skipSaveRef.current = false;
+      return;
+    }
+    const revision = ++saveRevRef.current;
+    setSaveStatus("saving");
+    setSaveError(null);
+    const timer = window.setTimeout(async () => {
+      try {
+        await saveProject(project.id, project);
+        if (saveRevRef.current === revision) {
+          setSaveStatus("saved");
+        }
+      } catch (err) {
+        if (saveRevRef.current === revision) {
+          setSaveStatus("error");
+          setSaveError(err instanceof Error ? err.message : "Speichern fehlgeschlagen.");
+        }
+      }
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [project]);
+
+  /* --------------------------------- Toast --------------------------------- */
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  /* -------------------------------- Fit scale ------------------------------- */
+
+  useEffect(() => {
+    if (loading) return;
+    const element = viewportRef.current;
+    if (!element) return;
+    const update = () => {
+      const rect = element.getBoundingClientRect();
+      const fit = Math.min((rect.width - 72) / 606, (rect.height - 64) / 306);
+      setBaseScale(Math.max(0.16, Math.min(fit, 2.4)));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [loading]);
+
+  /* ------------------------------- Mutation -------------------------------- */
+
+  const commit = useCallback((updater: (current: Project) => Project, record = true) => {
+    const previous = latestRef.current;
+    if (!previous) return;
+    const next = updater(previous);
+    if (next === previous) return;
+    latestRef.current = next;
+    if (record) {
+      setPast((items) => [...items, clone(previous)].slice(-50));
+      setFuture([]);
+    }
+    setProject(next);
+  }, []);
+
+  const pushHistory = useCallback(() => {
+    const current = latestRef.current;
+    if (!current) return;
+    setPast((items) => [...items, clone(current)].slice(-50));
+    setFuture([]);
+  }, []);
+
+  const undo = useCallback(() => {
+    const current = latestRef.current;
+    const previous = past[past.length - 1];
+    if (!current || !previous) return;
+    setPast(past.slice(0, -1));
+    setFuture((forward) => [...forward, clone(current)].slice(-50));
+    latestRef.current = previous;
+    setProject(previous);
+    setSelection(null);
+  }, [past]);
+
+  const redo = useCallback(() => {
+    const current = latestRef.current;
+    const next = future[future.length - 1];
+    if (!current || !next) return;
+    setFuture(future.slice(0, -1));
+    setPast((back) => [...back, clone(current)].slice(-50));
+    latestRef.current = next;
+    setProject(next);
+    setSelection(null);
+  }, [future]);
+
+  const currentSpread = project?.spreads[spreadIndex] ?? project?.spreads[0] ?? null;
+  const preset = useMemo(() => projectPreset(project, presets), [project, presets]);
+  const photoMap = useMemo(() => new Map(photos.map((photo) => [photo.id, photo])), [photos]);
+
+  const mutateSpread = (updater: (spread: Spread) => Spread, record = true) => {
+    const index = spreadIndex;
+    commit((current) => ({
+      ...current,
+      spreads: current.spreads.map((spread, i) => (i === index ? updater(spread) : spread)),
+    }), record);
+  };
+
+  const selectionSlot = currentSpread
+    ? findSlot(currentSpread, selection?.kind === "slot" ? selection.id : null)
+    : null;
+  const selectionText = currentSpread
+    ? findText(currentSpread, selection?.kind === "text" ? selection.id : null)
+    : null;
+
+  const notify = (message: string) => setToast(message);
+
+  const handleBack = async () => {
+    const current = latestRef.current;
+    if (current) {
+      try {
+        await saveProject(current.id, current);
+      } catch {
+        /* autosave error is already surfaced; still allow leaving */
+      }
+    }
+    onBack();
+  };
+
+  /* -------------------------------- Handlers -------------------------------- */
+
+  const handleSelect = (next: Selection) => {
+    setSelection(next);
+    if (next?.kind === "slot") setTab("image");
+    if (next?.kind === "text") setTab("text");
+  };
+
+  const handleApplyPageLayout = (side: "left" | "right", layoutId: string) => {
+    mutateSpread((spread) => applyPageLayout(spread, side, layoutId, layouts.page), true);
+    setSelection(null);
+  };
+
+  const handleApplySpreadLayout = (layoutId: "none" | "hero" | "background") => {
+    mutateSpread((spread) => applySpreadLayout(spread, layoutId, layouts.spread), true);
+    setSelection(null);
+  };
+
+  const handleUpdateSlot = (slotId: string, patch: Partial<ImageSlot>, record = false) => {
+    mutateSpread(
+      (spread) => ({
+        ...spread,
+        slots: spread.slots.map((slot) => (slot.id === slotId ? { ...slot, ...patch } : slot)),
+      }),
+      record,
+    );
+  };
+
+  const handleAssignPhoto = (slotId: string, photoId: string | null) => {
+    handleUpdateSlot(slotId, { photo_id: photoId }, true);
+  };
+
+  const handleDropPhoto = (slotId: string, photoId: string) => {
+    if (!photoMap.has(photoId)) return;
+    handleUpdateSlot(slotId, { photo_id: photoId }, true);
+    notify("Foto zugewiesen.");
+  };
+
+  const handleAddText = () => {
+    if (!currentSpread) return;
+    const centerX = currentSpread.right_page !== null ? 450 : 150;
+    const text: TextElement = {
+      id: uid("t"),
+      rect: [centerX - 100, 135, centerX + 100, 165],
+      content: "Neuer Text",
+      font: "serif",
+      size_pt: 24,
+      line_height: 1.3,
+      color: "#111111",
+      align: "center",
+      valign: "top",
+      weight: "normal",
+      italic: false,
+    };
+    mutateSpread((spread) => ({ ...spread, texts: [...spread.texts, text] }), true);
+    setSelection({ kind: "text", id: text.id });
+    setTab("text");
+  };
+
+  const handleUpdateText = (textId: string, patch: Partial<TextElement>, record = false) => {
+    mutateSpread(
+      (spread) => ({
+        ...spread,
+        texts: spread.texts.map((text) => (text.id === textId ? { ...text, ...patch } : text)),
+      }),
+      record,
+    );
+  };
+
+  const handleTextRect = (textId: string, rect: Rect) => {
+    handleUpdateText(textId, { rect }, false);
+  };
+
+  const handleDeleteText = (textId: string) => {
+    mutateSpread(
+      (spread) => ({ ...spread, texts: spread.texts.filter((text) => text.id !== textId) }),
+      true,
+    );
+    setSelection(null);
+  };
+
+  const handleUpdateCover = (patch: Partial<Cover>, record = true) => {
+    commit((current) => ({ ...current, cover: { ...current.cover, ...patch } }), record);
+  };
+
+  const handleSpineOverride = (value: number | null) => {
+    commit(
+      (current) => ({
+        ...current,
+        spine_override_mm:
+          value === null || Number.isNaN(value)
+            ? null
+            : Math.min(60, Math.max(1, Math.round(value * 100) / 100)),
+      }),
+      true,
+    );
+  };
+
+  const handleTitle = (value: string) => {
+    commit((current) => ({ ...current, title: value }), false);
+  };
+
+  const handleDeleteSelection = () => {
+    if (!selection) return;
+    if (selection.kind === "text") {
+      handleDeleteText(selection.id);
+    } else {
+      const slot = currentSpread?.slots.find((item) => item.id === selection.id);
+      if (slot?.photo_id) handleAssignPhoto(slot.id, null);
+    }
+  };
+
+  /* ------------------------------- Photos ---------------------------------- */
+
+  const handleUpload = async (files: File[]) => {
+    setUploading(true);
+    let first: PhotoAsset | null = null;
+    let failures = 0;
+    for (const file of files) {
+      try {
+        const asset = await uploadPhoto(projectId, file);
+        first = first ?? asset;
+        setPhotos((current) => [asset, ...current.filter((item) => item.id !== asset.id)]);
+      } catch {
+        failures += 1;
+      }
+    }
+    setUploading(false);
+    if (first) {
+      if (selection?.kind === "slot") {
+        handleAssignPhoto(selection.id, first.id);
+        notify(`„${first.original_name}“ hochgeladen und zugewiesen.`);
+      } else {
+        notify(`${files.length - failures} Foto(s) hochgeladen.`);
+      }
+    }
+    if (failures) notify(`${failures} Upload(s) fehlgeschlagen.`);
+  };
+
+  const handleTrayAssign = (photoId: string) => {
+    if (selection?.kind === "slot") {
+      handleAssignPhoto(selection.id, photoId);
+      notify("Foto zugewiesen.");
+    } else {
+      notify("Wähle zuerst einen Bildrahmen auf der Doppelseite.");
+    }
+  };
+
+  /* -------------------------------- Pages ---------------------------------- */
+
+  const handleAddPages = async () => {
+    if (!project) return;
+    setAddingPages(true);
+    try {
+      const updated = await addPages(project.id, 4);
+      let full = updated;
+      if (!full || !full.id || !Array.isArray(full.spreads) || full.spreads.length === 0) {
+        full = await getProject(project.id);
+      }
+      latestRef.current = full;
+      skipSaveRef.current = true;
+      setProject(full);
+      setSaveStatus("saved");
+      notify("4 Seiten hinzugefügt.");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Seiten konnten nicht hinzugefügt werden.");
+    } finally {
+      setAddingPages(false);
+    }
+  };
+
+  /* ------------------------------- Preflight -------------------------------- */
+
+  const handlePreflight = async () => {
+    if (!project || preflightBusy) return;
+    setPreflightBusy(true);
+    try {
+      const report = await runPreflight(project.id);
+      setPreflight(report);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Preflight fehlgeschlagen.");
+    } finally {
+      setPreflightBusy(false);
+    }
+  };
+
+  const openPreflight = () => {
+    setTab("preflight");
+    void handlePreflight();
+  };
+
+  /* ------------------------------- Keyboard --------------------------------- */
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const modifier = event.metaKey || event.ctrlKey;
+      if (modifier && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        if (selection) {
+          event.preventDefault();
+          handleDeleteSelection();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  /* -------------------------------- Render ---------------------------------- */
+
+  if (loading) {
+    return (
+      <div className="editor-loading">
+        <div className="spinner" />
+        <p>Projekt wird geladen…</p>
+      </div>
+    );
+  }
+
+  if (loadError || !project) {
+    return (
+      <div className="editor-error">
+        <div className="empty-illustration">⚠️</div>
+        <h2>Projekt nicht verfügbar</h2>
+        <p className="muted">{loadError ?? "Unbekannter Fehler."}</p>
+        <div className="button-row center">
+          <button className="btn" onClick={onBack}>
+            Zur Projektliste
+          </button>
+          <button className="btn primary" onClick={() => setReloadToken((v) => v + 1)}>
+            Erneut versuchen
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentSpread) {
+    return (
+      <div className="editor-error">
+        <h2>Keine Doppelseiten vorhanden</h2>
+        <button className="btn" onClick={onBack}>
+          Zur Projektliste
+        </button>
+      </div>
+    );
+  }
+
+  const scale = baseScale * zoom;
+  const spreadPages = currentSpread;
+
+  return (
+    <div className="editor">
+      <header className="topbar">
+        <button className="btn ghost back-btn" onClick={() => void handleBack()}>
+          ← Projekte
+        </button>
+        <div className="title-field">
+          <input
+            value={project.title}
+            onChange={(event) => handleTitle(event.target.value)}
+            maxLength={120}
+            aria-label="Projekttitel"
+          />
+          <span className="title-sub">
+            {project.page_count} Seiten · {preset?.format_label ?? "30 × 30 cm"}
+          </span>
+        </div>
+        <div className={`save-status ${saveStatus}`} title={saveError ?? ""}>
+          <span className="save-dot" />
+          {saveStatus === "saving"
+            ? "Speichert…"
+            : saveStatus === "error"
+              ? "Speicherfehler"
+              : "Gespeichert"}
+        </div>
+        <div className="topbar-actions">
+          <div className="history-buttons">
+            <button
+              className="icon-btn"
+              onClick={undo}
+              disabled={!past.length}
+              title="Rückgängig (Strg+Z)"
+            >
+              ↶
+            </button>
+            <button
+              className="icon-btn"
+              onClick={redo}
+              disabled={!future.length}
+              title="Wiederholen (Strg+Shift+Z)"
+            >
+              ↷
+            </button>
+          </div>
+          <button className="btn" onClick={openPreflight} disabled={preflightBusy}>
+            {preflightBusy ? "Prüft…" : "Preflight"}
+          </button>
+          <button className="btn primary" onClick={() => setExportOpen(true)}>
+            Exportieren
+          </button>
+        </div>
+      </header>
+
+      {loadWarning && <div className="banner warning compact global-banner">{loadWarning}</div>}
+      {saveStatus === "error" && saveError && (
+        <div className="banner error compact global-banner">
+          {saveError} – Änderungen sind möglicherweise nicht gespeichert.
+        </div>
+      )}
+
+      <div className="editor-body">
+        <aside className="spread-sidebar">
+          <div className="sidebar-head">
+            <strong>Seiten</strong>
+            <span className="muted">{project.spreads.length} Spreads</span>
+          </div>
+          <div className="spread-list">
+            {project.spreads.map((spread, index) => (
+              <button
+                key={spread.id}
+                className={`spread-item${index === spreadIndex ? " active" : ""}`}
+                onClick={() => {
+                  setSpreadIndex(index);
+                  setSelection(null);
+                }}
+              >
+                <span className="spread-thumb-wrap">
+                  <img
+                    className="spread-thumb"
+                    src={previewUrl(project.id, index, 240)}
+                    alt=""
+                    loading="lazy"
+                    onError={(event) => {
+                      event.currentTarget.style.visibility = "hidden";
+                    }}
+                  />
+                  <span className="spread-thumb-fallback" />
+                </span>
+                <span className="spread-label">{spreadLabel(spread)}</span>
+                <span className="spread-sub">
+                  {spread.slots.filter((slot) => slot.role === "photo").length} Rahmen
+                </span>
+              </button>
+            ))}
+          </div>
+          <button
+            className="btn add-pages-btn"
+            onClick={() => void handleAddPages()}
+            disabled={addingPages}
+          >
+            {addingPages ? "Fügt hinzu…" : "+4 Seiten"}
+          </button>
+        </aside>
+
+        <main className="canvas-area">
+          <div className="canvas-toolbar">
+            <div className="canvas-info">
+              <strong>Doppelseite {spreadLabel(spreadPages)}</strong>
+              <span className="muted">
+                {spreadPages.left_page === null
+                  ? "Einzelseite rechts"
+                  : spreadPages.right_page === null
+                    ? "Einzelseite links"
+                    : "600 × 300 mm"}
+              </span>
+            </div>
+            <div className="zoom-controls">
+              <button
+                className="icon-btn"
+                onClick={() => setZoom((value) => Math.max(0.35, value - 0.1))}
+                title="Verkleinern"
+              >
+                −
+              </button>
+              <span className="zoom-label">{Math.round(zoom * 100)}%</span>
+              <button
+                className="icon-btn"
+                onClick={() => setZoom((value) => Math.min(3, value + 0.1))}
+                title="Vergrößern"
+              >
+                +
+              </button>
+              <button className="btn small ghost" onClick={() => setZoom(1)} title="An Fenster anpassen">
+                Anpassen
+              </button>
+            </div>
+          </div>
+          <div className="canvas-viewport" ref={viewportRef}>
+            <SpreadCanvas
+              projectId={project.id}
+              spread={spreadPages}
+              scale={scale}
+              photos={photoMap}
+              preset={preset}
+              selection={selection}
+              onSelect={handleSelect}
+              onDropPhoto={handleDropPhoto}
+              onTextRect={handleTextRect}
+              onBeginTextDrag={pushHistory}
+            />
+          </div>
+        </main>
+
+        <Inspector
+          tab={tab}
+          onTab={setTab}
+          project={project}
+          spread={spreadPages}
+          spreadIndex={spreadIndex}
+          preset={preset}
+          layouts={layouts}
+          photos={photos}
+          selectedSlot={selectionSlot}
+          selectedText={selectionText}
+          onApplyPageLayout={handleApplyPageLayout}
+          onApplySpreadLayout={handleApplySpreadLayout}
+          onUpdateSlot={handleUpdateSlot}
+          onAssignPhoto={handleAssignPhoto}
+          onAddText={handleAddText}
+          onUpdateText={handleUpdateText}
+          onDeleteText={handleDeleteText}
+          onUpdateCover={handleUpdateCover}
+          onSpineOverride={handleSpineOverride}
+          onRunPreflight={() => void handlePreflight()}
+          preflight={preflight}
+          preflightBusy={preflightBusy}
+          onGoToSpread={(index) => {
+            setSpreadIndex(index);
+            setSelection(null);
+          }}
+        />
+      </div>
+
+      <PhotoTray
+        projectId={project.id}
+        photos={photos}
+        uploading={uploading}
+        selectedSlotId={selectionSlot?.id ?? null}
+        onUpload={(files) => void handleUpload(files)}
+        onAssign={handleTrayAssign}
+      />
+
+      {exportOpen && <ExportModal projectId={project.id} onClose={() => setExportOpen(false)} />}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

@@ -242,6 +242,7 @@ def test_project_lifecycle(isolated_projects):
 
     summaries = storage.list_projects()
     assert [summary.id for summary in summaries] == [project.id]
+    assert summaries[0].cover_thumb_url is None
 
     storage.add_pages(loaded, 4)
     assert loaded.page_count == 30

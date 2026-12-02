@@ -103,6 +103,22 @@ def create_project(title: str, preset_id: str, page_count: int | None = None) ->
     return project
 
 
+def _cover_thumb_url(project) -> str | None:
+    """First usable photo for the project card: cover, then any spread slot."""
+    photo_id = project.cover.front_photo_id or project.cover.background_photo_id
+    if not photo_id:
+        for spread in project.spreads:
+            for slot in spread.slots:
+                if slot.photo_id:
+                    photo_id = slot.photo_id
+                    break
+            if photo_id:
+                break
+    if not photo_id:
+        return None
+    return f"/api/projects/{project.id}/photos/{photo_id}/thumbnail"
+
+
 def list_projects() -> list[ProjectSummary]:
     summaries: list[ProjectSummary] = []
     for path in sorted(PROJECTS_DIR.iterdir()):
@@ -118,7 +134,7 @@ def list_projects() -> list[ProjectSummary]:
             preset_id=project.preset_id,
             page_count=project.page_count,
             updated_at=project.updated_at,
-            cover_thumb_url=None,
+            cover_thumb_url=_cover_thumb_url(project),
         ))
     summaries.sort(key=lambda s: s.updated_at, reverse=True)
     return summaries
