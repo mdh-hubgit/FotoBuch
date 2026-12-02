@@ -4,13 +4,14 @@
 const BLEED = 3, PAGE = 300, SPREAD_W = 606, SPREAD_H = 306;
 const OV_MARGIN = 25, OV_GAP = 10, OV_FRAME = 3;
 const COVER_BLEED = 10, COVER_OVERHANG = 3;
+const ZOOM_MIN = 0.2, ZOOM_MAX = 4;
 const LAYOUT_LABELS = {
   pages: "Einzelseiten gestalten",
   full: "Foto auf Doppelseite",
   bg2: "Hintergrundfoto + 2 Fotos",
   bg4: "Hintergrundfoto + 4 Fotos",
 };
-const PAGE_LAYOUT_LABELS = { empty: "Leer / nur Text", two: "2 Fotos", four: "4 Fotos" };
+const PAGE_LAYOUT_LABELS = { empty: "Leer / nur Text", one: "1 Foto", two: "2 Fotos", four: "4 Fotos" };
 
 /* ---------- State ---------- */
 const state = {
@@ -34,12 +35,20 @@ function currentSpread() {
   return state.project.spreads[state.spreadIdx];
 }
 
-function pageRects(layout) {
-  if (layout === "two") return [[0, 0, 150, 300], [150, 0, 150, 300]];
+function clampZoom(z) { return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)); }
+
+function insetRect(rect, m) {
+  if (!m || m <= 0) return rect;
+  return [rect[0] + m, rect[1] + m, rect[2] - 2 * m, rect[3] - 2 * m];
+}
+
+function pageRects(layout, margin) {
+  if (layout === "one") return [insetRect([0, 0, 300, 300], margin)];
+  if (layout === "two") return [
+    insetRect([0, 0, 150, 300], margin), insetRect([150, 0, 150, 300], margin)];
   if (layout === "four") return [
-    [0, 0, 150, 150], [150, 0, 150, 150],
-    [0, 150, 150, 150], [150, 150, 150, 150],
-  ];
+    insetRect([0, 0, 150, 150], margin), insetRect([150, 0, 150, 150], margin),
+    insetRect([0, 150, 150, 150], margin), insetRect([150, 150, 150, 150], margin)];
   return [];
 }
 
@@ -49,13 +58,14 @@ function pageOffset(side) {
 
 function spreadSlotDefs(spread) {
   const L = spread.layout;
+  const margin = +spread.margin_mm || 0;
   if (L === "full") {
-    return [{ key: "bg", kind: "photo", page: "spread", rect: [0, 0, SPREAD_W, SPREAD_H] }];
+    return [{ key: "bg", kind: "photo", page: "spread", rect: insetRect([0, 0, SPREAD_W, SPREAD_H], margin) }];
   }
   if (L === "bg2" || L === "bg4") {
-    const defs = [{ key: "bg", kind: "photo", page: "spread", rect: [0, 0, SPREAD_W, SPREAD_H] }];
-    const x0 = BLEED + OV_MARGIN, x1 = BLEED + 2 * PAGE - OV_MARGIN;
-    const y0 = BLEED + OV_MARGIN, y1 = SPREAD_H - BLEED - OV_MARGIN;
+    const defs = [{ key: "bg", kind: "photo", page: "spread", rect: insetRect([0, 0, SPREAD_W, SPREAD_H], margin) }];
+    const x0 = BLEED + OV_MARGIN + margin, x1 = BLEED + 2 * PAGE - OV_MARGIN - margin;
+    const y0 = BLEED + OV_MARGIN + margin, y1 = SPREAD_H - BLEED - OV_MARGIN - margin;
     let rects;
     if (L === "bg2") {
       const w = (x1 - x0 - OV_GAP) / 2;
@@ -73,7 +83,7 @@ function spreadSlotDefs(spread) {
   const defs = [];
   for (const side of ["left", "right"]) {
     const pl = spread.page_layouts[side];
-    pageRects(pl).forEach((r, i) =>
+    pageRects(pl, margin).forEach((r, i) =>
       defs.push({ key: `${side}${i}`, kind: "photo", page: side, rect: [r[0] + pageOffset(side), r[1], r[2], r[3]] }));
   }
   return defs;
@@ -109,15 +119,18 @@ function ensureMeta(name, cb) {
   im.src = `/api/image?name=${encodeURIComponent(name)}`;
 }
 
-function applySlotBackground(el, name, crop, wmm, hmm) {
+function applySlotBackground(el, name, crop, wmm, hmm, bgColor) {
   ensureMeta(name, (m) => {
     const wp = px(wmm), hp = px(hmm);
     const cover = Math.max(wp / m.w, hp / m.h);
-    const zoom = Math.max(1, crop.zoom || 1);
+    const zoom = clampZoom(crop.zoom ?? 1);
     const sw = m.w * cover * zoom, sh = m.h * cover * zoom;
+    const fx = crop.fx ?? 0.5, fy = crop.fy ?? 0.5;
+    el.style.backgroundColor = bgColor || "#fff";
     el.style.backgroundImage = `url(/api/image?name=${encodeURIComponent(name)})`;
+    el.style.backgroundRepeat = "no-repeat";
     el.style.backgroundSize = `${sw}px ${sh}px`;
-    el.style.backgroundPosition = `${(crop.fx ?? 0.5) * 100}% ${(crop.fy ?? 0.5) * 100}%`;
+    el.style.backgroundPosition = `${fx * (wp - sw)}px ${fy * (hp - sh)}px`;
   });
 }
 
@@ -172,6 +185,8 @@ function renderSpread() {
     (spread.kind === "single_right" ? "Startseite (rechts)" : "Doppelseite") +
     `  ${state.spreadIdx + 1}/${state.project.spreads.length}`;
   $("#page-count").textContent = `Umschlag + ${totalPageCount() - 1} Seiten`;
+  $("#in-margin").value = +spread.margin_mm || 0;
+  $("#in-bgcolor").value = spread.bg_color || "#ffffff";
 
   const selLayout = $("#sel-layout");
   selLayout.innerHTML = Object.entries(LAYOUT_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
@@ -187,35 +202,40 @@ function renderSpread() {
   }
 
   const first = state.spreadIdx === 0;
-  const leftBleed = div("bleed-bg", px(0), px(0), px(BLEED + PAGE), px(SPREAD_H));
-  const rightBleed = div("bleed-bg", px(BLEED + PAGE), px(0), px(BLEED + PAGE), px(SPREAD_H));
-  stage.appendChild(leftBleed);
-  if (!first) stage.appendChild(rightBleed);
-  stage.appendChild(div("page-bg", px(BLEED), px(BLEED), px(PAGE), px(PAGE)));
-  if (!first) stage.appendChild(div("page-bg", px(BLEED + PAGE), px(BLEED), px(PAGE), px(PAGE)));
-  if (!first) stage.appendChild(div("spine-line", px(BLEED + PAGE), 0, 1, px(SPREAD_H)));
+  const bgColor = spread.bg_color || "#ffffff";
+  stage.appendChild(div("bleed-bg", px(0), px(0), px(BLEED + PAGE), px(SPREAD_H)));
+  if (!first) stage.appendChild(div("bleed-bg", px(BLEED + PAGE), px(0), px(BLEED + PAGE), px(SPREAD_H)));
+  const leftPage = div("page-bg", px(BLEED), px(BLEED), px(PAGE), px(PAGE));
+  leftPage.style.background = first ? "#fff" : bgColor;
+  stage.appendChild(leftPage);
+  if (!first) {
+    const rightPage = div("page-bg", px(BLEED + PAGE), px(BLEED), px(PAGE), px(PAGE));
+    rightPage.style.background = bgColor;
+    stage.appendChild(rightPage);
+    stage.appendChild(div("spine-line", px(BLEED + PAGE), 0, 1, px(SPREAD_H)));
+  }
 
   const defs = spreadSlotDefs(spread);
   for (const def of defs) {
     const slot = spread.slots.find((s) => s.key === def.key);
     if (!slot) continue;
+    const rect = slot.rect || def.rect;
     if (def.kind === "overlay") {
-      const fr = div("slot-frame",
-        px(def.rect[0] - OV_FRAME), px(def.rect[1] - OV_FRAME),
-        px(def.rect[2] + 2 * OV_FRAME), px(def.rect[3] + 2 * OV_FRAME));
-      stage.appendChild(fr);
+      stage.appendChild(div("slot-frame",
+        px(rect[0] - OV_FRAME), px(rect[1] - OV_FRAME),
+        px(rect[2] + 2 * OV_FRAME), px(rect[3] + 2 * OV_FRAME)));
     }
-    const el = div("slot", px(def.rect[0]), px(def.rect[1]), px(def.rect[2]), px(def.rect[3]));
+    const el = div("slot", px(rect[0]), px(rect[1]), px(rect[2]), px(rect[3]));
     el.dataset.key = def.key;
-    if (slot.image) applySlotBackground(el, slot.image, slot.crop, def.rect[2], def.rect[3]);
+    if (slot.image) applySlotBackground(el, slot.image, slot.crop, rect[2], rect[3], bgColor);
     else el.classList.add("empty");
     if (state.selected?.type === "slot" && state.selected.key === def.key) el.classList.add("selected");
-    wireSlot(el, slot, def);
+    wireSlot(el, slot, def, rect);
     stage.appendChild(el);
   }
 
   for (const [i, t] of (spread.texts || []).entries()) {
-    stage.appendChild(makeTextEl(t, i, (el) => renderTextContent(el, t, 0, 0)));
+    stage.appendChild(makeTextEl(t, i, (el) => renderTextContent(el, t)));
   }
 }
 
@@ -227,7 +247,15 @@ function div(cls, x, y, w, h) {
   return d;
 }
 
-function wireSlot(el, slot, def) {
+function slotRectInBounds(rect) {
+  const x = Math.min(SPREAD_W - 10, Math.max(0, rect[0]));
+  const y = Math.min(SPREAD_H - 10, Math.max(0, rect[1]));
+  const w = Math.min(SPREAD_W - x, Math.max(10, rect[2]));
+  const h = Math.min(SPREAD_H - y, Math.max(10, rect[3]));
+  return [x, y, w, h];
+}
+
+function wireSlot(el, slot, def, rect) {
   el.addEventListener("click", (e) => {
     e.stopPropagation();
     select({ type: "slot", key: def.key });
@@ -243,23 +271,29 @@ function wireSlot(el, slot, def) {
     scheduleSave();
     render();
   });
+  el.addEventListener("wheel", (e) => {
+    if (state.selected?.type !== "slot" || state.selected.key !== def.key || !slot.image) return;
+    e.preventDefault();
+    slot.crop.zoom = clampZoom((slot.crop.zoom || 1) * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+    scheduleSave();
+    render();
+  }, { passive: false });
   el.addEventListener("mousedown", (e) => {
     if (state.selected?.type !== "slot" || state.selected.key !== def.key) return;
-    if (!slot.image) return;
+    if (!slot.image || e.target.classList.contains("slot-handle")) return;
     e.preventDefault();
     const startX = e.clientX, startY = e.clientY;
     const fx0 = slot.crop.fx ?? 0.5, fy0 = slot.crop.fy ?? 0.5;
     const move = (ev) => {
       ensureMeta(slot.image, (m) => {
-        const wp = px(def.rect[2]), hp = px(def.rect[3]);
+        const wp = px(rect[2]), hp = px(rect[3]);
         const cover = Math.max(wp / m.w, hp / m.h);
-        const zoom = Math.max(1, slot.crop.zoom || 1);
+        const zoom = clampZoom(slot.crop.zoom || 1);
         const sw = m.w * cover * zoom, sh = m.h * cover * zoom;
-        const dfx = (ev.clientX - startX) / Math.max(1, wp - sw);
-        const dfy = (ev.clientY - startY) / Math.max(1, hp - sh);
-        slot.crop.fx = Math.min(1, Math.max(0, fx0 - dfx));
-        slot.crop.fy = Math.min(1, Math.max(0, fy0 - dfy));
-        applySlotBackground(el, slot.image, slot.crop, def.rect[2], def.rect[3]);
+        if (Math.abs(wp - sw) < 0.5 && Math.abs(hp - sh) < 0.5) return;
+        slot.crop.fx = Math.min(1, Math.max(0, fx0 + (ev.clientX - startX) / Math.max(0.5, wp - sw)));
+        slot.crop.fy = Math.min(1, Math.max(0, fy0 + (ev.clientY - startY) / Math.max(0.5, hp - sh)));
+        applySlotBackground(el, slot.image, slot.crop, rect[2], rect[3], currentSpread().bg_color);
         scheduleSave();
       });
     };
@@ -267,11 +301,41 @@ function wireSlot(el, slot, def) {
     document.addEventListener("mousemove", move);
     document.addEventListener("mouseup", up);
   });
+
+  if (state.selected?.type === "slot" && state.selected.key === def.key) {
+    for (const corner of ["nw", "ne", "sw", "se"]) {
+      const h = document.createElement("div");
+      h.className = `slot-handle handle-${corner}`;
+      h.addEventListener("mousedown", (e) => {
+        e.stopPropagation(); e.preventDefault();
+        select({ type: "slot", key: def.key });
+        const startX = e.clientX, startY = e.clientY;
+        const r0 = [...rect];
+        const move = (ev) => {
+          const dx = (ev.clientX - startX) / state.scale;
+          const dy = (ev.clientY - startY) / state.scale;
+          let [x, y, w, hh] = r0;
+          if (corner.includes("w")) { x = r0[0] + dx; w = r0[2] - dx; }
+          if (corner.includes("e")) { w = r0[2] + dx; }
+          if (corner.includes("n")) { y = r0[1] + dy; hh = r0[3] - dy; }
+          if (corner.includes("s")) { hh = r0[3] + dy; }
+          slot.rect = slotRectInBounds([x, y, w, hh]);
+          slot.custom_rect = true;
+          scheduleSave();
+          render();
+        };
+        const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
+        document.addEventListener("mousemove", move);
+        document.addEventListener("mouseup", up);
+      });
+      el.appendChild(h);
+    }
+  }
 }
 
-function renderTextContent(el, t, i, sideOffsetMm) {
+function renderTextContent(el, t) {
   el.textContent = t.text;
-  el.style.fontSize = px(0) + (t.size * state.scale) + "px";
+  el.style.fontSize = (t.size * state.scale) + "px";
   el.style.color = t.color;
   el.style.fontWeight = t.bold ? "700" : "400";
   el.style.textAlign = t.align || "left";
@@ -281,8 +345,7 @@ function renderTextContent(el, t, i, sideOffsetMm) {
 function makeTextEl(t, i, refit) {
   const el = document.createElement("div");
   el.className = "text-el";
-  const off = state.mode === "book" ? 0 : 0;
-  positionTextEl(el, t, off);
+  positionTextEl(el, t);
   refit(el);
   if (state.selected?.type === "text" && state.selected.idx === i) el.classList.add("selected");
   el.addEventListener("mousedown", (e) => {
@@ -294,7 +357,7 @@ function makeTextEl(t, i, refit) {
     const move = (ev) => {
       t.x = x0 + (ev.clientX - startX) / state.scale;
       t.y = y0 + (ev.clientY - startY) / state.scale;
-      positionTextEl(el, t, off);
+      positionTextEl(el, t);
       scheduleSave();
     };
     const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
@@ -325,7 +388,7 @@ function makeTextEl(t, i, refit) {
     const move = (ev) => {
       t.w = Math.max(20, w0 + (ev.clientX - startX) / state.scale);
       t.h = Math.max(10, h0 + (ev.clientY - startY) / state.scale);
-      positionTextEl(el, t, off);
+      positionTextEl(el, t);
       scheduleSave();
     };
     const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
@@ -335,8 +398,8 @@ function makeTextEl(t, i, refit) {
   return el;
 }
 
-function positionTextEl(el, t, off) {
-  el.style.left = px(t.x + off) + "px";
+function positionTextEl(el, t) {
+  el.style.left = px(t.x) + "px";
   el.style.top = px(t.y) + "px";
   el.style.width = px(t.w) + "px";
   el.style.height = px(t.h) + "px";
@@ -373,10 +436,10 @@ function renderCover() {
     front: [COVER_BLEED + PAGE + spine, COVER_BLEED + COVER_OVERHANG, PAGE, PAGE],
   };
   for (const key of ["back", "front"]) {
-    const el = div("slot", px(regions[key][0]), px(regions[key][1]), px(regions[key][2]), px(regions[key][3]));
+    const el = div("slot cover-slot", px(regions[key][0]), px(regions[key][1]), px(regions[key][2]), px(regions[key][3]));
     el.dataset.cover = key;
     const img = cover[key + "_image"];
-    if (img) applySlotBackground(el, img, cover[key + "_crop"], regions[key][2], regions[key][3]);
+    if (img) applySlotBackground(el, img, cover[key + "_crop"], regions[key][2], regions[key][3], cover.bg_color);
     else el.classList.add("empty");
     el.addEventListener("dragover", (e) => e.preventDefault());
     el.addEventListener("drop", (e) => {
@@ -387,10 +450,17 @@ function renderCover() {
       cover[key + "_crop"] = { fx: 0.5, fy: 0.5, zoom: 1 };
       scheduleSave(); render();
     });
+    el.addEventListener("wheel", (e) => {
+      const img = cover[key + "_image"];
+      if (!img) return;
+      e.preventDefault();
+      const crop = cover[key + "_crop"];
+      crop.zoom = clampZoom((crop.zoom || 1) * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+      scheduleSave(); render();
+    }, { passive: false });
     stage.appendChild(el);
   }
-  const spineEl = div("spine-line", px(regions.spine[0]), 0, 1, px(h));
-  stage.appendChild(spineEl);
+  stage.appendChild(div("spine-line", px(regions.spine[0]), 0, 1, px(h)));
   stage.appendChild(div("spine-line", px(regions.spine[0] + spine), 0, 1, px(h)));
 
   if (cover.spine_text) {
@@ -406,7 +476,7 @@ function renderCover() {
     stage.appendChild(st);
   }
   for (const [i, t] of (cover.texts || []).entries()) {
-    stage.appendChild(makeTextEl(t, i, (el) => renderTextContent(el, t, i, 0)));
+    stage.appendChild(makeTextEl(t, i, (el) => renderTextContent(el, t)));
   }
 }
 
@@ -427,26 +497,27 @@ function renderInspector() {
     info.textContent = slot.image ? slot.image : "Kein Bild zugewiesen";
     body.appendChild(info);
     if (slot.image) {
-      const lbl = document.createElement("label");
-      lbl.textContent = `Zoom (Ausschnitt)`;
-      body.appendChild(lbl);
-      const range = document.createElement("input");
-      range.type = "range"; range.min = 1; range.max = 3; range.step = 0.05;
-      range.value = slot.crop.zoom || 1;
-      range.addEventListener("input", () => {
-        slot.crop.zoom = parseFloat(range.value);
-        scheduleSave(); render();
-      });
-      body.appendChild(range);
       const hint = document.createElement("p");
       hint.className = "muted";
-      hint.textContent = "Ausgewähltes Bild ziehen = Ausschnitt verschieben";
+      hint.innerHTML =
+        "Bild ziehen = Ausschnitt verschieben<br>" +
+        "Mausrad = Bild größer/kleiner<br>" +
+        "Eckpunkte = Rahmengröße ändern<br>" +
+        "Zurücksetzen stellt Zoom, Position und Rahmen zurück";
       body.appendChild(hint);
-    }
-    const clear = document.createElement("button");
-    clear.textContent = "Bild entfernen";
-    if (slot.image) {
+      const reset = document.createElement("button");
+      reset.textContent = "Bild zurücksetzen";
+      reset.addEventListener("click", () => {
+        slot.crop = { fx: 0.5, fy: 0.5, zoom: 1 };
+        slot.rect = null;
+        slot.custom_rect = false;
+        scheduleSave(); render();
+      });
+      body.appendChild(reset);
+      const clear = document.createElement("button");
+      clear.textContent = "Bild entfernen";
       clear.className = "danger";
+      clear.style.marginLeft = "8px";
       clear.addEventListener("click", () => { slot.image = null; scheduleSave(); render(); });
       body.appendChild(clear);
     }
@@ -585,6 +656,7 @@ function syncSlots(spread) {
   for (const s of spread.slots) old[s.key] = s;
   spread.slots = defs.map((d) => ({
     key: d.key, kind: d.kind, page: d.page,
+    rect: null, custom_rect: false,
     image: old[d.key]?.image || null,
     crop: old[d.key]?.crop || { fx: 0.5, fy: 0.5, zoom: 1 },
   }));
@@ -599,11 +671,25 @@ for (const [id, side] of [["#sel-left", "left"], ["#sel-right", "right"]]) {
   });
 }
 
+$("#in-margin").addEventListener("change", (e) => {
+  const spread = currentSpread();
+  spread.margin_mm = Math.max(0, Math.min(60, +e.target.value || 0));
+  syncSlots(spread);
+  scheduleSave(); render();
+});
+
+$("#in-bgcolor").addEventListener("input", (e) => {
+  currentSpread().bg_color = e.target.value;
+  scheduleSave(); render();
+});
+
 $("#btn-add-spread").addEventListener("click", () => {
   state.project.spreads.push({
     id: Math.random().toString(36).slice(2, 12),
     kind: "double", layout: "pages", placement: "both",
     page_layouts: { left: "two", right: "two" },
+    margin_mm: +$("#in-margin").value || 0,
+    bg_color: $("#in-bgcolor").value || "#3d4147",
     bg_crop: { fx: 0.5, fy: 0.5, zoom: 1 },
     slots: [], texts: [],
   });
@@ -627,7 +713,7 @@ $("#btn-add-text").addEventListener("click", () => {
   spread.texts = spread.texts || [];
   spread.texts.push({
     x: BLEED + PAGE * 0.6, y: 140, w: 160, h: 30,
-    text: "Dein Text", size: 18, color: "#111111",
+    text: "Dein Text", size: 18, color: "#ffffff",
     align: "left", bold: false, font: "sans", rotation: 0,
   });
   state.selected = { type: "text", idx: spread.texts.length - 1 };

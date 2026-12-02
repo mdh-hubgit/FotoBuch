@@ -20,20 +20,28 @@ Abhängigkeiten installiert. Danach öffnet sich die Anwendung unter
    TIFF, HEIC) und die Projektdatei `project.json`. Alles bleibt in diesem
    einen Verzeichnis.
 2. **Doppelseiten hinzufügen** und pro Doppelseite ein Layout wählen:
-   - **Einzelseiten gestalten** – linke/rechte Seite je „Leer“, „2 Fotos“
-     oder „4 Fotos“ (2×2)
+   - **Einzelseiten gestalten** – linke/rechte Seite je „Leer“, „1 Foto“,
+     „2 Fotos“ oder „4 Fotos“ (2×2)
    - **Foto auf Doppelseite** – ein Foto über die ganze Aufschlagseite
    - **Hintergrundfoto + 2 Fotos** bzw. **+ 4 Fotos** – Foto als Hintergrund
      mit überlagerten, weiß gerahmten Bildern
 3. **Bilder zuweisen** – per Drag & Drop aus der Foto-Leiste in ein
-   Bildfeld; nach Auswahl des Feldes: Zoom-Regler und Ziehen verschiebt den
-   Bildausschnitt.
-4. **Freie Textpositionierung** – „Textfeld hinzufügen“, dann ziehen zum
+   Bildfeld. Jedes Bildfeld bietet volle Crop-Kontrolle:
+   - Bild im Rahmen **verschieben** (ziehen)
+   - Bild **vergrößern/verkleinern** (Mausrad; verkleinert zeigt es den
+     Seitenhintergrund als Rand)
+   - **Rahmengröße ändern** (Eckpunkte des ausgewählten Feldes)
+   - „Bild zurücksetzen“ stellt Zoom, Position und Rahmen zurück
+4. **Rand lassen (CEWE)** – pro Doppelseite ein Rand in mm einstellbar;
+   alle Foto-Bereiche werden entsprechend eingezogen. Die Seiten-
+   hintergrundfarbe ist frei wählbar (Standard: dunkles Grau für guten
+   Kontrast zu den Fotos).
+5. **Freie Textpositionierung** – „Textfeld hinzufügen“, dann ziehen zum
    Verschieben, Doppelklick zum Bearbeiten, Eckpunkt zum Skalieren; Schrift-
    größe, Farbe, Ausrichtung, Drehung und Fettstellung im Inspektor rechts.
-5. **Umschlag** – vorderes/hinteres Cover per Drag & Drop, Buchrücken mit
+6. **Umschlag** – vorderes/hinteres Cover per Drag & Drop, Buchrücken mit
    einstellbarer Breite und Rückentext, Hintergrundfarbe, freie Textfelder.
-6. **Export** – zwei PDF-Varianten:
+7. **Export** – zwei PDF-Varianten:
    - **Druck-PDF (CEWE)**: montierter Umschlag (650×326 mm bei 30 mm
      Rücken) + Doppelseiten 606×306 mm inkl. 3 mm Beschnitt – passend zur
      [CEWE-Druckdatenanleitung](https://cewe-print.de)

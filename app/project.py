@@ -9,6 +9,8 @@ from . import layouts, settings
 
 PROJECT_FILENAME = "project.json"
 
+DEFAULT_BG_COLOR = "#3d4147"
+
 
 def new_project(folder=None):
     return {
@@ -41,8 +43,10 @@ def new_spread(first=False):
         "id": uuid.uuid4().hex[:10],
         "kind": "single_right" if first else "double",
         "layout": "pages",
-        "placement": "both" if not first else "right",
+        "placement": "right" if first else "both",
         "page_layouts": {"left": "empty", "right": "two"} if first else {"left": "two", "right": "two"},
+        "margin_mm": 0.0,
+        "bg_color": DEFAULT_BG_COLOR,
         "bg_crop": default_crop(),
         "slots": [],
         "texts": [],
@@ -50,17 +54,27 @@ def new_spread(first=False):
 
 
 def sync_slots(spread):
-    """Stellt sicher, dass die Slot-Belegung zum Layout passt (Bilder bleiben nach Index erhalten)."""
+    """Passt die Slot-Belegung an das Layout an.
+
+    Individuell vergrößerte/verkleinerte Rahmen (custom_rect) bleiben
+    erhalten, solange der Slot-Key weiter existiert.
+    """
     defs = layouts.spread_slots(spread["layout"], spread.get("placement", "right"),
-                                spread.get("page_layouts"))
+                                spread.get("page_layouts"),
+                                float(spread.get("margin_mm", 0) or 0))
     old = {s["key"]: s for s in spread.get("slots", [])}
     new_slots = []
     for d in defs:
         prev = old.get(d["key"])
+        rect = d["rect"]
+        if prev and prev.get("custom_rect") and prev.get("rect"):
+            rect = prev["rect"]
         new_slots.append({
             "key": d["key"],
             "kind": d["kind"],
             "page": d["page"],
+            "rect": rect,
+            "custom_rect": bool(prev and prev.get("custom_rect")),
             "image": prev["image"] if prev else None,
             "crop": dict(prev["crop"]) if prev else default_crop(),
         })
@@ -118,6 +132,8 @@ def load(folder):
         s.setdefault("layout", "pages")
         s.setdefault("placement", "right")
         s.setdefault("page_layouts", {"left": "empty", "right": "two"})
+        s.setdefault("margin_mm", 0.0)
+        s.setdefault("bg_color", DEFAULT_BG_COLOR)
         s.setdefault("bg_crop", default_crop())
         s.setdefault("texts", [])
         sync_slots(s)
@@ -135,10 +151,3 @@ def save(project):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(project, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
-
-
-def sanitized_for_client(project):
-    p = copy.deepcopy(project)
-    if p.get("folder"):
-        p["folder"] = os.path.basename(p["folder"].rstrip("/")) or p["folder"]
-    return p

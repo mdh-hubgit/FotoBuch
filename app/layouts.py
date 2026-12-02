@@ -8,15 +8,18 @@ Koordinatensystem:
 
 Slots vom Typ "photo" nehmen Bilder auf. Overlay-Slots ("overlay") erhalten
 automatisch einen schmalen weißen Rahmen.
+
+margin: zusätzlicher Rand in mm, um den Foto-Bereiche vom Seitenrand
+eingezogen werden (CEWE: Rand lassen).
 """
 
 from . import settings
 
-MARGIN = 25.0     # Abstand der Overlay-Fotos vom Zuschnittrand
+MARGIN = 25.0     # Grundabstand der Overlay-Fotos vom Zuschnittrand
 GAP = 10.0        # Lücke zwischen Overlay-Fotos
 FRAME = 3.0       # weißer Rahmen um Overlay-Fotos
 
-PAGE_LAYOUTS = ("empty", "two", "four")
+PAGE_LAYOUTS = ("empty", "one", "two", "four")
 SPREAD_LAYOUTS = ("pages", "full", "bg2", "bg4")
 
 LAYOUT_LABELS = {
@@ -27,18 +30,32 @@ LAYOUT_LABELS = {
 }
 PAGE_LAYOUT_LABELS = {
     "empty": "Leer / nur Text",
+    "one": "1 Foto",
     "two": "2 Fotos",
     "four": "4 Fotos",
 }
 
 
-def _page_rects(page_layout):
+def _inset(rect, m):
+    if m <= 0:
+        return rect
+    return [rect[0] + m, rect[1] + m, rect[2] - 2 * m, rect[3] - 2 * m]
+
+
+def _page_rects(page_layout, margin):
+    if page_layout == "one":
+        return [_inset([0, 0, 300, 300], margin)]
     if page_layout == "two":
-        return [[0, 0, 150, 300], [150, 0, 150, 300]]
+        return [
+            _inset([0, 0, 150, 300], margin),
+            _inset([150, 0, 150, 300], margin),
+        ]
     if page_layout == "four":
         return [
-            [0, 0, 150, 150], [150, 0, 150, 150],
-            [0, 150, 150, 150], [150, 150, 150, 150],
+            _inset([0, 0, 150, 150], margin),
+            _inset([150, 0, 150, 150], margin),
+            _inset([0, 150, 150, 150], margin),
+            _inset([150, 150, 150, 150], margin),
         ]
     return []
 
@@ -47,30 +64,30 @@ def _page_offset(side):
     return settings.BLEED_MM if side == "left" else settings.BLEED_MM + settings.PAGE_MM
 
 
-def page_slots(page_layout):
+def page_slots(page_layout, margin=0.0):
     """Slots einer Einzelseite in Seitenkoordinaten (0..300)."""
     return [{"key": f"p{i}", "kind": "photo", "rect": r}
-            for i, r in enumerate(_page_rects(page_layout))]
+            for i, r in enumerate(_page_rects(page_layout, margin))]
 
 
-def spread_slots(layout, placement="right", page_layouts=None):
+def spread_slots(layout, placement="right", page_layouts=None, margin=0.0):
     """Liefert die Slot-Liste eines Spreads in Spread-Koordinaten.
 
     placement: "left" | "right" | "both" (nur relevant für layout "pages").
-    page_layouts: {"left": "two"|"four"|"empty", "right": ...} für layout "pages".
+    page_layouts: {"left": "one"|"two"|"four"|"empty", "right": ...} für layout "pages".
     Jeder Slot: {key, kind, page, rect} – page ist "spread", "left" oder "right".
     """
     slots = []
     if layout == "full":
         slots.append({"key": "bg", "kind": "photo", "page": "spread",
-                      "rect": [0, 0, settings.SPREAD_W_MM, settings.SPREAD_H_MM]})
+                      "rect": _inset([0, 0, settings.SPREAD_W_MM, settings.SPREAD_H_MM], margin)})
     elif layout in ("bg2", "bg4"):
         slots.append({"key": "bg", "kind": "photo", "page": "spread",
-                      "rect": [0, 0, settings.SPREAD_W_MM, settings.SPREAD_H_MM]})
-        x0 = settings.BLEED_MM + MARGIN
-        x1 = settings.BLEED_MM + 2 * settings.PAGE_MM - MARGIN
-        y0 = settings.BLEED_MM + MARGIN
-        y1 = settings.SPREAD_H_MM - settings.BLEED_MM - MARGIN
+                      "rect": _inset([0, 0, settings.SPREAD_W_MM, settings.SPREAD_H_MM], margin)})
+        x0 = settings.BLEED_MM + MARGIN + margin
+        x1 = settings.BLEED_MM + 2 * settings.PAGE_MM - MARGIN - margin
+        y0 = settings.BLEED_MM + MARGIN + margin
+        y1 = settings.SPREAD_H_MM - settings.BLEED_MM - MARGIN - margin
         if layout == "bg2":
             w = (x1 - x0 - GAP) / 2
             rects = [[x0, y0, w, y1 - y0], [x0 + w + GAP, y0, w, y1 - y0]]
@@ -91,7 +108,7 @@ def spread_slots(layout, placement="right", page_layouts=None):
             if placement == "left" and side == "right":
                 continue
             off = _page_offset(side)
-            for i, r in enumerate(_page_rects(page_layouts.get(side, "empty"))):
+            for i, r in enumerate(_page_rects(page_layouts.get(side, "empty"), margin)):
                 slots.append({"key": f"{side}{i}", "kind": "photo", "page": side,
                               "rect": [r[0] + off, r[1], r[2], r[3]]})
     return slots

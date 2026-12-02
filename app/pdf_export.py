@@ -73,14 +73,14 @@ def _hex_color(h):
         return (0, 0, 0)
 
 
-def _insert_image(page, folder, slot, rect_mm, warnings, ctx):
+def _insert_image(page, folder, slot, rect_mm, warnings, ctx, bg):
     name = slot.get("image")
     if not name:
         warnings.append(f"Leeres Bildfeld auf {ctx}")
         return
     try:
-        path = image_pool.cover_crop(folder, name, slot.get("crop", {}),
-                                     rect_mm[2], rect_mm[3])
+        path = image_pool.crop_image(folder, name, slot.get("crop", {}),
+                                     rect_mm[2], rect_mm[3], bg=bg)
     except Exception as e:
         warnings.append(f"Bild '{name}' konnte nicht geladen werden ({e}) – {ctx}")
         return
@@ -95,9 +95,9 @@ def _dpi_warnings(folder, slot, rect_mm, warnings, ctx):
         iw, ih = image_pool.image_size(folder, name)
     except Exception:
         return
-    dpi_w = iw / (rect_mm[2] / 25.4)
-    dpi_h = ih / (rect_mm[3] / 25.4)
-    dpi = min(dpi_w, dpi_h)
+    zoom = max(0.1, float(slot.get("crop", {}).get("zoom", 1.0)))
+    base = max(rect_mm[2] / iw, rect_mm[3] / ih) * zoom
+    dpi = 25.4 / base if base else 0
     if dpi < settings.MIN_DPI_WARN:
         warnings.append(
             f"Niedrige Auflösung: '{name}' ergibt auf {ctx} nur ~{dpi:.0f} dpi "
@@ -148,6 +148,10 @@ def _text_outside_safety(t, warnings, ctx):
             warnings.append(m)
 
 
+def _fill_bg(page, rect_mm, color):
+    page.draw_rect(_mm_rect(rect_mm), color=None, fill=color)
+
+
 def _draw_spread(doc, project, spread, warnings):
     folder = project["folder"]
     page = doc.new_page(width=settings.SPREAD_W_MM * MM, height=settings.SPREAD_H_MM * MM)
@@ -155,26 +159,34 @@ def _draw_spread(doc, project, spread, warnings):
     single_right = spread.get("kind") == "single_right"
     ctx_base = "Einzel-/Startseite" if single_right else "Doppelseite"
     spine_x = settings.BLEED_MM + settings.PAGE_MM
-
-    defs = {d["key"]: d for d in layouts.spread_slots(
-        spread["layout"], spread.get("placement", "right"), spread.get("page_layouts"))}
+    bg = _hex_color(spread.get("bg_color") or "#ffffff")
+    margin = float(spread.get("margin_mm", 0) or 0)
     bounds = (0, 0, settings.SPREAD_W_MM, settings.SPREAD_H_MM)
 
+    if single_right:
+        _fill_bg(page, [spine_x, 0, settings.BLEED_MM + settings.PAGE_MM,
+                        settings.SPREAD_H_MM], bg)
+    else:
+        _fill_bg(page, [0, 0, settings.SPREAD_W_MM, settings.SPREAD_H_MM], bg)
+
+    defs = {d["key"]: d for d in layouts.spread_slots(
+        spread["layout"], spread.get("placement", "right"), spread.get("page_layouts"), margin)}
+
     if spread["layout"] in ("full", "bg2", "bg4"):
-        bg = next((s for s in spread["slots"] if s["key"] == "bg"), None)
-        if bg:
+        bg_slot = next((s for s in spread["slots"] if s["key"] == "bg"), None)
+        if bg_slot:
             r = _extend_for_bleed(defs["bg"]["rect"], bounds)
-            _insert_image(page, folder, bg, r, warnings, ctx_base)
-            _dpi_warnings(folder, bg, r, warnings, ctx_base)
+            _insert_image(page, folder, bg_slot, r, warnings, ctx_base, bg)
+            _dpi_warnings(folder, bg_slot, r, warnings, ctx_base)
         for slot in spread["slots"]:
             d = defs.get(slot["key"])
             if not d or d["kind"] != "overlay":
                 continue
-            r = d["rect"]
+            r = slot.get("rect") or d["rect"]
             page.draw_rect(_mm_rect([r[0] - layouts.FRAME, r[1] - layouts.FRAME,
                                      r[2] + 2 * layouts.FRAME, r[3] + 2 * layouts.FRAME]),
                            color=None, fill=(1, 1, 1))
-            _insert_image(page, folder, slot, r, warnings, ctx_base)
+            _insert_image(page, folder, slot, r, warnings, ctx_base, bg)
             _dpi_warnings(folder, slot, r, warnings, ctx_base)
     else:
         for slot in spread["slots"]:
@@ -185,8 +197,12 @@ def _draw_spread(doc, project, spread, warnings):
                 warnings.append("Inhalt auf linker Seite der Startseite wird beim Druck ignoriert "
                                 "(die Startseite ist eine Einzelseite rechts)")
                 continue
-            r = _extend_for_bleed(_clamp_to_page(d["rect"], d["page"]), bounds)
-            _insert_image(page, folder, slot, r, warnings, ctx_base)
+            r = slot.get("rect") or d["rect"]
+            if not slot.get("custom_rect"):
+                r = _extend_for_bleed(_clamp_to_page(r, d["page"]), bounds)
+            else:
+                r = _clamp_to_page(r, d["page"])
+            _insert_image(page, folder, slot, r, warnings, ctx_base, bg)
             _dpi_warnings(folder, slot, r, warnings, ctx_base)
 
     for t in spread.get("texts", []):
@@ -220,12 +236,13 @@ def _draw_cover(doc, project, warnings):
     page = doc.new_page(width=w * MM, height=h * MM)
     page.draw_rect(page.rect, color=None, fill=_hex_color(cover.get("bg_color", "#ffffff")))
     bounds = (0, 0, w, h)
+    bg = _hex_color(cover.get("bg_color", "#ffffff"))
 
     for key in ("back", "front"):
         slot = {"image": cover.get(f"{key}_image"), "crop": cover.get(f"{key}_crop", {})}
         r = _extend_for_bleed(regions[key], bounds, bleed=settings.COVER_BLEED_MM)
         if slot["image"]:
-            _insert_image(page, folder, slot, r, warnings, f"Umschlag ({key})")
+            _insert_image(page, folder, slot, r, warnings, f"Umschlag ({key})", bg)
             _dpi_warnings(folder, slot, r, warnings, f"Umschlag ({key})")
 
     spine_text = (cover.get("spine_text") or "").strip()
@@ -248,8 +265,12 @@ def export_print(project):
     doc = pymupdf.open()
     if project["cover"].get("enabled", True):
         _draw_cover(doc, project, warnings)
-    for i, spread in enumerate(project["spreads"]):
-        ctx = f"Seite {i + 1}"
+    interior_pages = sum(1 if s.get("kind") == "single_right" else 2
+                         for s in project["spreads"])
+    if interior_pages % 2 != 0:
+        warnings.append("Gesamtseitenzahl (innen) ist ungerade – CEWE ergänzt automatisch "
+                        "eine leere Schlussseite")
+    for spread in project["spreads"]:
         _draw_spread(doc, project, spread, warnings)
     out = os.path.join(project["folder"], "fotobuch_druck.pdf")
     doc.save(out, garbage=4, deflate=True)
@@ -287,7 +308,6 @@ def export_view(project):
             page = doc.new_page(width=fr[2] * MM, height=fr[3] * MM)
             page.show_pdf_page(page.rect, spread_doc, src_no, clip=clip)
             continue
-        src = spread_doc[src_no]
         x0 = settings.BLEED_MM if side == "left" else settings.BLEED_MM + page_mm
         clip = pymupdf.Rect(x0 * MM, settings.BLEED_MM * MM,
                             (x0 + page_mm) * MM, (settings.BLEED_MM + page_mm) * MM)

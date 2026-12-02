@@ -34,6 +34,12 @@
         <label>Links <select id="sel-left"></select></label>
         <label>Rechts <select id="sel-right"></select></label>
       </span>
+      <label title="Rand um die Fotos (CEWE: Rand lassen)">Rand (mm)
+        <input id="in-margin" type="number" min="0" max="60" step="1" value="0" style="width:64px">
+      </label>
+      <label title="Hintergrundfarbe der Seiten">Hintergrund
+        <input id="in-bgcolor" type="color" value="#3d4147" style="width:42px;height:28px;padding:0;border:none">
+      </label>
       <button id="btn-add-spread">+ Doppelseite</button>
       <button id="btn-del-spread" title="Doppelseite löschen">🗑</button>
       <span id="page-count" class="muted"></span>
@@ -48,7 +54,7 @@
     </div>
     <div id="toolbar-bottom" class="hidden">
       <button id="btn-add-text">Textfeld hinzufügen</button>
-      <span class="muted">Doppelklick auf Text = bearbeiten · Ziehen = verschieben · Auswahl = Optionen rechts</span>
+      <span class="muted">Doppelklick auf Text = bearbeiten · Ziehen = verschieben · Bildfeld: Ziehen = Ausschnitt, Mausrad = Zoom, Eckpunkte = Rahmen</span>
     </div>
   </section>
 

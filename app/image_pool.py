@@ -39,18 +39,14 @@ def list_images(folder):
     return out
 
 
-def _cached_path(name, mtime, prefix, max_px):
-    h = hashlib.sha1(f"{name}|{mtime}|{prefix}".encode()).hexdigest()[:20]
-    return os.path.join(_thumb_cache_dir, f"{prefix}_{h}.jpg")
-
-
 def scaled_image(folder, name, max_px, mtime=None):
     """Liefert Pfad einer auf max_px verkleinerten JPEG-Kopie (EXIF-rotiert, gecached)."""
     full = _safe_path(folder, name)
     if mtime is None:
         mtime = os.path.getmtime(full)
     os.makedirs(_thumb_cache_dir, exist_ok=True)
-    cached = _cached_path(name, mtime, f"s{max_px}", max_px)
+    h = hashlib.sha1(f"{name}|{mtime}|s{max_px}".encode()).hexdigest()[:20]
+    cached = os.path.join(_thumb_cache_dir, f"s{max_px}_{h}.jpg")
     if os.path.isfile(cached):
         return cached
     with Image.open(full) as im:
@@ -68,42 +64,38 @@ def image_size(folder, name):
         return im.size
 
 
-def cover_crop(folder, name, crop, w_mm, h_mm, dpi=settings.TARGET_DPI):
-    """Beschneidet ein Bild 'cover'-artig auf das Slot-Seitenverhältnis.
+def crop_image(folder, name, crop, w_mm, h_mm, dpi=settings.TARGET_DPI, bg=(255, 255, 255)):
+    """Rendert ein Bild in einen Rahmen der Größe w_mm x h_mm.
 
-    Berücksichtigt Fokus (fx, fy in 0..1) und zoom (>=1).
-    Gibt Pfad einer temporären JPEG-Datei in Zielpixelgröße zurück.
+    zoom >= 1: Bild füllt den Rahmen (Cover-Crop), Verschiebung über fx/fy.
+    zoom < 1: Bild ist kleiner als der Rahmen; der Rest zeigt die
+    Hintergrundfarbe bg (Rand-Effekt).
+    Gibt Pfad der gerenderten JPEG-Datei zurück.
     """
     full = _safe_path(folder, name)
+    bg = tuple(
+        int(round(255 * c)) if isinstance(c, float) and c <= 1 else int(c)
+        for c in bg)
     with Image.open(full) as im:
         im = ImageOps.exif_transpose(im).convert("RGB")
         iw, ih = im.size
-        target_w = max(1, int(round(w_mm / 25.4 * dpi)))
-        target_h = max(1, int(round(h_mm / 25.4 * dpi)))
-        base = max(target_w / iw, target_h / ih)
-        scale = base * max(1.0, float(crop.get("zoom", 1.0)))
+        W = max(1, int(round(w_mm / 25.4 * dpi)))
+        H = max(1, int(round(h_mm / 25.4 * dpi)))
+        zoom = max(0.1, float(crop.get("zoom", 1.0)))
+        scale = max(W / iw, H / ih) * zoom
         sw, sh = iw * scale, ih * scale
         fx = min(1.0, max(0.0, float(crop.get("fx", 0.5))))
         fy = min(1.0, max(0.0, float(crop.get("fy", 0.5))))
-        cx = fx * sw
-        cy = fy * sh
-        left = min(max(0.0, cx - target_w / 2), max(0.0, sw - target_w))
-        top = min(max(0.0, cy - target_h / 2), max(0.0, sh - target_h))
-        box = (
-            int(left / scale), int(top / scale),
-            int((left + target_w) / scale), int((top + target_h) / scale),
-        )
-        im = im.crop(box)
+        tx = fx * (sw - W)
+        ty = fy * (sh - H)
+        canvas = Image.new("RGB", (W, H), bg)
+        canvas.paste(im, (int(round(tx)), int(round(ty))))
         os.makedirs(_thumb_cache_dir, exist_ok=True)
-        key = hashlib.sha1(f"{full}|{mtime_or_0(full)}|{box}|{target_w}x{target_h}".encode()).hexdigest()[:24]
+        mtime = os.path.getmtime(full)
+        key = hashlib.sha1(
+            f"{full}|{mtime}|{W}x{H}|{zoom:.4f}|{fx:.4f}|{fy:.4f}|{bg}".encode()
+        ).hexdigest()[:24]
         out = os.path.join(_thumb_cache_dir, f"crop_{key}.jpg")
         if not os.path.isfile(out):
-            im.save(out, "JPEG", quality=92)
+            canvas.save(out, "JPEG", quality=92)
         return out
-
-
-def mtime_or_0(path):
-    try:
-        return os.path.getmtime(path)
-    except OSError:
-        return 0

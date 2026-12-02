@@ -65,7 +65,8 @@ input[type=text], select {
 }
 
 .slot {
-  position: absolute; overflow: hidden; background: #cfcfcf center/cover no-repeat;
+  position: absolute; overflow: hidden; background-color: rgba(255,255,255,.08);
+  background-position: center; background-repeat: no-repeat;
   cursor: pointer; outline: 1px dashed rgba(0,0,0,.25);
 }
 .slot.empty::after {
@@ -74,6 +75,15 @@ input[type=text], select {
   color: #555; font-size: 12px; text-align: center; padding: 6px;
 }
 .slot.selected { outline: 3px solid var(--accent); z-index: 5; }
+.slot-handle {
+  position: absolute; width: 14px; height: 14px;
+  background: var(--accent); border: 2px solid #fff; border-radius: 3px;
+  z-index: 6;
+}
+.handle-nw { left: -7px; top: -7px; cursor: nwse-resize; }
+.handle-ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.handle-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.handle-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
 .slot.framed { border: none; }
 .slot-frame { position: absolute; background: #fff; }
 
