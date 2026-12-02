@@ -192,7 +192,8 @@ def run_preflight(project, preset) -> PreflightReport:
             f"kein Override, Preset nicht verifiziert).",
         ))
 
-    # barcode zone covered by a back-cover image
+    # The cover renderer always paints the barcode zone white last, so a photo
+    # underneath it is harmless; note it instead of warning.
     barcode = geo["barcode"]
     if barcode is not None:
         back_rect = geo["back"]
@@ -204,10 +205,9 @@ def run_preflight(project, preset) -> PreflightReport:
             covering.append(("background_photo_id", full))
         for label, rect in covering:
             if geometry.rect_intersects(barcode, rect):
-                warnings.append(_warn(
-                    "barcode_covered",
-                    f"Barcode-Fläche durch Cover-Bild überdeckt ({label}).",
-                    element_id=label,
+                infos.append(_info(
+                    "barcode_cleared",
+                    "Barcode-Fläche wird im Export weiß freigehalten.",
                 ))
                 break
 

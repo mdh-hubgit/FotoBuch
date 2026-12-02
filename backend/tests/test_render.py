@@ -235,6 +235,8 @@ def test_preflight_report(tmp_path, monkeypatch):
     assert "page_count" in codes
     assert "spread_count" in codes
     assert "image_count" in codes
+    assert "barcode_cleared" in codes
+    assert all(w.code != "barcode_covered" for w in report.warnings)
     assert report.stats["page_count"] == 26
     assert report.stats["spread_count"] == len(project.spreads)
     assert report.stats["image_count"] >= 1
