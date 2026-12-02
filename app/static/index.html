@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fotobuch 30×30</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="topbar">
+  <strong>Fotobuch 30×30</strong>
+  <input id="folder-input" type="text" placeholder="/pfad/zum/fotobuch-ordner">
+  <button id="btn-open">Ordner öffnen</button>
+  <span class="spacer"></span>
+  <span id="save-state" class="muted"></span>
+  <button id="btn-cover">Umschlag</button>
+  <button id="btn-export-print" class="primary">Druck-PDF (CEWE)</button>
+  <button id="btn-export-view">Ansichts-PDF</button>
+</header>
+
+<main id="layout">
+  <aside id="pool">
+    <h3>Fotos</h3>
+    <div id="pool-grid"></div>
+  </aside>
+
+  <section id="center">
+    <div id="spread-toolbar" class="hidden">
+      <button id="btn-prev" title="Vorherige Doppelseite">◀</button>
+      <span id="spread-pos"></span>
+      <button id="btn-next" title="Nächste Doppelseite">▶</button>
+      <select id="sel-layout"></select>
+      <span id="page-layout-selects" class="hidden">
+        <label>Links <select id="sel-left"></select></label>
+        <label>Rechts <select id="sel-right"></select></label>
+      </span>
+      <label title="Rand um die Fotos (CEWE: Rand lassen)">Rand (mm)
+        <input id="in-margin" type="number" min="0" max="60" step="1" value="0" style="width:64px">
+      </label>
+      <label title="Hintergrundfarbe der Seiten">Hintergrund
+        <input id="in-bgcolor" type="color" value="#3d4147" style="width:42px;height:28px;padding:0;border:none">
+      </label>
+      <button id="btn-add-spread">+ Doppelseite</button>
+      <button id="btn-del-spread" title="Doppelseite löschen">🗑</button>
+      <span id="page-count" class="muted"></span>
+    </div>
+    <div id="stage-wrap">
+      <div id="stage" class="hidden"></div>
+      <div id="welcome">
+        <p>Gib den Ordner mit deinen Fotos an und klicke auf <b>„Ordner öffnen“</b>.</p>
+        <p class="muted">Dort liegen deine Bilder und die Projektdatei <code>project.json</code> –
+        alles bleibt in diesem einen Verzeichnis.</p>
+      </div>
+    </div>
+    <div id="toolbar-bottom" class="hidden">
+      <button id="btn-add-text">Textfeld hinzufügen</button>
+      <span class="muted">Doppelklick auf Text = bearbeiten · Ziehen = verschieben · Bildfeld: Ziehen = Ausschnitt, Mausrad = Zoom, Eckpunkte = Rahmen</span>
+    </div>
+  </section>
+
+  <aside id="inspector" class="hidden">
+    <h3 id="inspector-title">Optionen</h3>
+    <div id="inspector-body"></div>
+  </aside>
+</main>
+
+<div id="export-result" class="hidden">
+  <div id="export-result-inner"></div>
+  <button id="btn-close-export">Schließen</button>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
