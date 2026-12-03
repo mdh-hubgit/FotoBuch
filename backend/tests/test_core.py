@@ -44,16 +44,30 @@ def test_two_photo_formats_have_exact_aspect_ratios():
     for layout_id, ratio in expected.items():
         layout = layouts.PAGE_LAYOUTS[layout_id]
         assert layout["scope"] == "page"
+        assert layout.get("mirror") is True
         assert len(layout["slots"]) == 2
         first, second = layout["slots"]
         for x0, y0, x1, y1 in layout["slots"]:
             assert (x1 - x0) / (y1 - y0) == pytest.approx(ratio)
             assert x0 >= 5 and y0 >= 5 and x1 <= 295 and y1 <= 295
-        # stacked vertically, same width and centered on the page
+        # diagonal: top-left first, bottom-right second, both 10 mm from the trim
         assert first[3] < second[1]
-        assert first[0] == pytest.approx(second[0])
-        assert first[2] == pytest.approx(second[2])
-        assert first[0] == pytest.approx(300 - first[2])
+        assert first[0] == pytest.approx(10)
+        assert first[1] == pytest.approx(10)
+        assert second[2] == pytest.approx(290)
+        assert second[3] == pytest.approx(290)
+
+
+def test_two_photo_formats_are_mirrored_on_the_right_page():
+    for layout_id in ("duo_square", "duo_43", "duo_169"):
+        left = layouts.page_slots(layout_id, "left")
+        right = layouts.page_slots(layout_id, "right")
+        assert len(left) == len(right) == 2
+        for left_slot, right_slot in zip(left, right):
+            assert right_slot.rect[0] == pytest.approx(600 - left_slot.rect[2])
+            assert right_slot.rect[2] == pytest.approx(600 - left_slot.rect[0])
+            assert right_slot.rect[1] == left_slot.rect[1]
+            assert right_slot.rect[3] == left_slot.rect[3]
 
 
 def test_apply_page_layout_keeps_photos_in_order():

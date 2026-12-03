@@ -7,8 +7,8 @@ Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
 
 - **Foto über die Doppelseite** (`hero`): ein Bild randabfallend über 600 × 300 mm.
 - **Zwei Fotos pro Seite** (`duo`) und **vier Fotos pro Seite** (`quad`).
-- **Zwei Fotos im Bildformat**: Quadrat, 4:3 oder 16:9, jeweils passgenau ohne
-  Beschnitt; zusätzlich das klassische Hochformat.
+- **Zwei Fotos im Bildformat**: Quadrat, 4:3 oder 16:9, diagonal angeordnet und
+  auf der rechten Seite spiegelbildlich; zusätzlich das klassische Hochformat.
 - **Foto als Spread-Hintergrund** (`background`) mit frei platzierbaren Overlay-Fotos.
 - **Freier Text**: beliebige Position, Größe, Schrift, Farbe, Ausrichtung, fett/kursiv.
 - Bildausschnitt per Zoom und Fokuspunkt, effektive dpi-Anzeige.

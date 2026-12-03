@@ -181,6 +181,7 @@ export interface LayoutDef {
   label: string;
   scope: "page" | "spread";
   mode?: "none" | "replace" | "background";
+  mirror?: boolean;
   slots: number[][];
 }
 

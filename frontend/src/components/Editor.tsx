@@ -56,27 +56,30 @@ const FALLBACK_LAYOUTS: LayoutsResponse = {
       id: "duo_square",
       label: "2 Fotos · Quadrat",
       scope: "page",
+      mirror: true,
       slots: [
-        [82.5, 10, 217.5, 145],
-        [82.5, 155, 217.5, 290],
+        [10, 10, 145, 145],
+        [155, 155, 290, 290],
       ],
     },
     {
       id: "duo_43",
       label: "2 Fotos · 4:3",
       scope: "page",
+      mirror: true,
       slots: [
-        [60, 10, 240, 145],
-        [60, 155, 240, 290],
+        [10, 10, 190, 145],
+        [110, 155, 290, 290],
       ],
     },
     {
       id: "duo_169",
       label: "2 Fotos · 16:9",
       scope: "page",
+      mirror: true,
       slots: [
-        [30, 10, 270, 145],
-        [30, 155, 270, 290],
+        [10, 10, 250, 145],
+        [50, 155, 290, 290],
       ],
     },
     {

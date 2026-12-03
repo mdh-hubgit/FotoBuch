@@ -74,17 +74,24 @@ export function findText(spread: Spread, textId: string | null): TextElement | n
 
 /* ------------------------------ Layout apply -------------------------------- */
 
-function layoutSlots(def: LayoutDef | undefined, offset: number): ImageSlot[] {
+function layoutSlots(
+  def: LayoutDef | undefined,
+  offset: number,
+  mirror: boolean,
+): ImageSlot[] {
   if (!def) return [];
-  return def.slots.map((rect) => ({
-    id: uid("sl"),
-    rect: [rect[0] + offset, rect[1], rect[2] + offset, rect[3]] as Rect,
-    photo_id: null,
-    zoom: 1,
-    focus_x: 0.5,
-    focus_y: 0.5,
-    role: "photo" as const,
-  }));
+  return def.slots.map((rect) => {
+    const [x0, x1] = mirror ? [PAGE_W - rect[2], PAGE_W - rect[0]] : [rect[0], rect[2]];
+    return {
+      id: uid("sl"),
+      rect: [x0 + offset, rect[1], x1 + offset, rect[3]] as Rect,
+      photo_id: null,
+      zoom: 1,
+      focus_x: 0.5,
+      focus_y: 0.5,
+      role: "photo" as const,
+    };
+  });
 }
 
 /**
@@ -109,7 +116,11 @@ export function applyPageLayout(
   const kept = spread.slots.filter(
     (slot) => !(slot.role === "photo" && slotSide(spread, slot) === side),
   );
-  const next = layoutSlots(def, side === "left" ? 0 : PAGE_W);
+  const next = layoutSlots(
+    def,
+    side === "left" ? 0 : PAGE_W,
+    side === "right" && Boolean(def.mirror),
+  );
   next.forEach((slot, index) => {
     if (oldPhotoIds[index]) slot.photo_id = oldPhotoIds[index];
   });

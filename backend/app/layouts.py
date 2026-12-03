@@ -28,27 +28,30 @@ PAGE_LAYOUTS: dict[str, dict] = {
         "id": "duo_square",
         "label": "2 Fotos · Quadrat",
         "scope": "page",
+        "mirror": True,
         "slots": [
-            [82.5, 10.0, 217.5, 145.0],
-            [82.5, 155.0, 217.5, 290.0],
+            [10.0, 10.0, 145.0, 145.0],
+            [155.0, 155.0, 290.0, 290.0],
         ],
     },
     "duo_43": {
         "id": "duo_43",
         "label": "2 Fotos · 4:3",
         "scope": "page",
+        "mirror": True,
         "slots": [
-            [60.0, 10.0, 240.0, 145.0],
-            [60.0, 155.0, 240.0, 290.0],
+            [10.0, 10.0, 190.0, 145.0],
+            [110.0, 155.0, 290.0, 290.0],
         ],
     },
     "duo_169": {
         "id": "duo_169",
         "label": "2 Fotos · 16:9",
         "scope": "page",
+        "mirror": True,
         "slots": [
-            [30.0, 10.0, 270.0, 145.0],
-            [30.0, 155.0, 270.0, 290.0],
+            [10.0, 10.0, 250.0, 145.0],
+            [50.0, 155.0, 290.0, 290.0],
         ],
     },
     "duo": {
@@ -112,8 +115,13 @@ def page_slots(layout_id: str, side: str, offset: float | None = None) -> list[I
         raise ValueError("side must be 'left' or 'right'")
     if offset is None:
         offset = 0.0 if side == "left" else 300.0
+    layout = PAGE_LAYOUTS[layout_id]
+    mirror = bool(layout.get("mirror")) and side == "right"
     slots: list[ImageSlot] = []
-    for x0, y0, x1, y1 in PAGE_LAYOUTS[layout_id]["slots"]:
+    for x0, y0, x1, y1 in layout["slots"]:
+        if mirror:
+            # Mirror the page-local preview horizontally for the right page.
+            x0, x1 = 300.0 - x1, 300.0 - x0
         slots.append(ImageSlot(
             id=_id("sl"),
             rect=(x0 + offset, y0, x1 + offset, y1),

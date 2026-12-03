@@ -113,11 +113,15 @@ Ihre Rects sind **seitenlokal** (0..300) und werden beim Anwenden um 0 bzw. 300 
 |---|---|---|
 | `blank` | Leer | keine |
 | `single` | 1 Foto | `[10,10,290,290]` |
-| `duo_square` | 2 Fotos · Quadrat | `[82.5,10,217.5,145]`, `[82.5,155,217.5,290]` (1:1) |
-| `duo_43` | 2 Fotos · 4:3 | `[60,10,240,145]`, `[60,155,240,290]` (4:3) |
-| `duo_169` | 2 Fotos · 16:9 | `[30,10,270,145]`, `[30,155,270,290]` (16:9) |
+| `duo_square` | 2 Fotos · Quadrat | `[10,10,145,145]`, `[155,155,290,290]` (1:1, diagonal) |
+| `duo_43` | 2 Fotos · 4:3 | `[10,10,190,145]`, `[110,155,290,290]` (4:3, diagonal) |
+| `duo_169` | 2 Fotos · 16:9 | `[10,10,250,145]`, `[50,155,290,290]` (16:9, diagonal) |
 | `duo` | 2 Fotos · Hochformat | `[10,10,145,290]`, `[155,10,290,290]` |
 | `quad` | 4 Fotos | `[10,10,145,145]`, `[155,10,290,145]`, `[10,155,145,290]`, `[155,155,290,290]` |
+
+Die drei Standardformate sind diagonal angeordnet: linke Seite oben links und unten
+rechts, rechte Seite spiegelbildlich oben rechts und unten links (`mirror` im
+Layout). Die Vorschau zeigt die linke Seite.
 
 Spread-Vorlagen (`scope: "spread"`):
 

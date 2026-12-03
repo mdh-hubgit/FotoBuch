@@ -212,7 +212,7 @@ export default function Inspector(props: Props) {
               Ziel: {targetSide === "left" ? "linke Seite" : "rechte Seite"}
               {sideAvailable ? "" : " (nicht vorhanden)"}. Fotos der Seite bleiben in Reihenfolge
               erhalten. Die Zwei-Foto-Varianten passen die Rahmen exakt an Quadrat, 4:3 oder
-              16:9 an.
+              16:9 an und verteilen sie diagonal; auf der rechten Seite spiegelbildlich.
             </p>
             <div className="layout-grid">
               {layouts.page.map((layout) => (
