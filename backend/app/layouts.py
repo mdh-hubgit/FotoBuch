@@ -24,9 +24,36 @@ PAGE_LAYOUTS: dict[str, dict] = {
         "scope": "page",
         "slots": [[10.0, 10.0, 290.0, 290.0]],
     },
+    "duo_square": {
+        "id": "duo_square",
+        "label": "2 Fotos · Quadrat",
+        "scope": "page",
+        "slots": [
+            [82.5, 10.0, 217.5, 145.0],
+            [82.5, 155.0, 217.5, 290.0],
+        ],
+    },
+    "duo_43": {
+        "id": "duo_43",
+        "label": "2 Fotos · 4:3",
+        "scope": "page",
+        "slots": [
+            [60.0, 10.0, 240.0, 145.0],
+            [60.0, 155.0, 240.0, 290.0],
+        ],
+    },
+    "duo_169": {
+        "id": "duo_169",
+        "label": "2 Fotos · 16:9",
+        "scope": "page",
+        "slots": [
+            [30.0, 10.0, 270.0, 145.0],
+            [30.0, 155.0, 270.0, 290.0],
+        ],
+    },
     "duo": {
         "id": "duo",
-        "label": "2 Fotos",
+        "label": "2 Fotos · Hochformat",
         "scope": "page",
         "slots": [
             [10.0, 10.0, 145.0, 290.0],

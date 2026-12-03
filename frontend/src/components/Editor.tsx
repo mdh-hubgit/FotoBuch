@@ -53,8 +53,35 @@ const FALLBACK_LAYOUTS: LayoutsResponse = {
     { id: "blank", label: "Leer", scope: "page", slots: [] },
     { id: "single", label: "1 Foto", scope: "page", slots: [[10, 10, 290, 290]] },
     {
+      id: "duo_square",
+      label: "2 Fotos · Quadrat",
+      scope: "page",
+      slots: [
+        [82.5, 10, 217.5, 145],
+        [82.5, 155, 217.5, 290],
+      ],
+    },
+    {
+      id: "duo_43",
+      label: "2 Fotos · 4:3",
+      scope: "page",
+      slots: [
+        [60, 10, 240, 145],
+        [60, 155, 240, 290],
+      ],
+    },
+    {
+      id: "duo_169",
+      label: "2 Fotos · 16:9",
+      scope: "page",
+      slots: [
+        [30, 10, 270, 145],
+        [30, 155, 270, 290],
+      ],
+    },
+    {
       id: "duo",
-      label: "2 Fotos",
+      label: "2 Fotos · Hochformat",
       scope: "page",
       slots: [
         [10, 10, 145, 290],

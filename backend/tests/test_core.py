@@ -39,6 +39,23 @@ def test_page_numbers_are_complete_and_unique(page_count):
     assert layouts.page_numbers(spreads) == list(range(1, page_count + 1))
 
 
+def test_two_photo_formats_have_exact_aspect_ratios():
+    expected = {"duo_square": 1.0, "duo_43": 4 / 3, "duo_169": 16 / 9}
+    for layout_id, ratio in expected.items():
+        layout = layouts.PAGE_LAYOUTS[layout_id]
+        assert layout["scope"] == "page"
+        assert len(layout["slots"]) == 2
+        first, second = layout["slots"]
+        for x0, y0, x1, y1 in layout["slots"]:
+            assert (x1 - x0) / (y1 - y0) == pytest.approx(ratio)
+            assert x0 >= 5 and y0 >= 5 and x1 <= 295 and y1 <= 295
+        # stacked vertically, same width and centered on the page
+        assert first[3] < second[1]
+        assert first[0] == pytest.approx(second[0])
+        assert first[2] == pytest.approx(second[2])
+        assert first[0] == pytest.approx(300 - first[2])
+
+
 def test_apply_page_layout_keeps_photos_in_order():
     spread = layouts.make_spread(1, 2, 3)
     spread.slots[0].photo_id = "photo-a"

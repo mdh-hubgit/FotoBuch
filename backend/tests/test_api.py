@@ -108,7 +108,9 @@ def test_layouts(client: TestClient) -> None:
     payload = response.json()
     page_ids = {layout["id"] for layout in payload["page"]}
     spread_ids = {layout["id"] for layout in payload["spread"]}
-    assert {"blank", "single", "duo", "quad"} <= page_ids
+    assert {
+        "blank", "single", "duo", "quad", "duo_square", "duo_43", "duo_169"
+    } <= page_ids
     assert {"hero", "background"} <= spread_ids
 
 
