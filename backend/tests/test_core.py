@@ -1,0 +1,329 @@
+from __future__ import annotations
+
+import io
+import random
+
+import pytest
+from PIL import Image
+
+from app import geometry, images, layouts, storage
+from app.models import Project
+from app.presets import (
+    cover_geometry,
+    get_preset,
+    spine_mm,
+    validate_page_count,
+)
+
+PRESET_ID = "cewe-fotobuch-xl-30x30-hardcover"
+
+
+# ---------------------------------------------------------------- layouts
+
+
+def test_default_spreads_follow_cewe_binding():
+    spreads = layouts.default_spreads(26)
+    assert len(spreads) == 14
+    assert spreads[0].left_page is None
+    assert spreads[0].right_page == 1
+    assert spreads[-1].left_page == 26
+    assert spreads[-1].right_page is None
+    assert layouts.page_numbers(spreads) == list(range(1, 27))
+    for spread in spreads[1:-1]:
+        assert spread.right_page == spread.left_page + 1
+
+
+@pytest.mark.parametrize("page_count", [26, 30, 34, 80])
+def test_page_numbers_are_complete_and_unique(page_count):
+    spreads = layouts.default_spreads(page_count)
+    assert layouts.page_numbers(spreads) == list(range(1, page_count + 1))
+
+
+def test_two_photo_formats_have_exact_aspect_ratios():
+    expected = {"duo_square": 1.0, "duo_43": 4 / 3, "duo_169": 16 / 9}
+    for layout_id, ratio in expected.items():
+        layout = layouts.PAGE_LAYOUTS[layout_id]
+        assert layout["scope"] == "page"
+        assert layout.get("mirror") is True
+        assert len(layout["slots"]) == 2
+        first, second = layout["slots"]
+        for x0, y0, x1, y1 in layout["slots"]:
+            assert (x1 - x0) / (y1 - y0) == pytest.approx(ratio)
+            assert x0 >= 5 and y0 >= 5 and x1 <= 295 and y1 <= 295
+        # diagonal: top-left first, bottom-right second, both 10 mm from the trim
+        assert first[3] < second[1]
+        assert first[0] == pytest.approx(10)
+        assert first[1] == pytest.approx(10)
+        assert second[2] == pytest.approx(290)
+        assert second[3] == pytest.approx(290)
+
+
+def test_two_photo_formats_are_mirrored_on_the_right_page():
+    for layout_id in ("duo_square", "duo_43", "duo_169"):
+        left = layouts.page_slots(layout_id, "left")
+        right = layouts.page_slots(layout_id, "right")
+        assert len(left) == len(right) == 2
+        for left_slot, right_slot in zip(left, right):
+            assert right_slot.rect[0] == pytest.approx(600 - left_slot.rect[2])
+            assert right_slot.rect[2] == pytest.approx(600 - left_slot.rect[0])
+            assert right_slot.rect[1] == left_slot.rect[1]
+            assert right_slot.rect[3] == left_slot.rect[3]
+
+
+def test_apply_page_layout_keeps_photos_in_order():
+    spread = layouts.make_spread(1, 2, 3)
+    spread.slots[0].photo_id = "photo-a"
+    spread.slots[1].photo_id = "photo-b"
+
+    layouts.apply_page_layout(spread, "left", "duo")
+
+    left = [
+        slot for slot in spread.slots
+        if slot.role == "photo" and (slot.rect[0] + slot.rect[2]) / 2 < 300
+    ]
+    right = [
+        slot for slot in spread.slots
+        if slot.role == "photo" and (slot.rect[0] + slot.rect[2]) / 2 > 300
+    ]
+    assert len(left) == 2
+    assert [slot.photo_id for slot in left] == ["photo-a", None]
+    assert len(right) == 1
+    assert right[0].photo_id == "photo-b"
+    assert spread.page_layouts.left == "duo"
+
+
+def test_apply_page_layout_quad_and_blank():
+    spread = layouts.make_spread(1, 2, 3)
+    layouts.apply_page_layout(spread, "right", "quad")
+    right = [
+        slot for slot in spread.slots
+        if (slot.rect[0] + slot.rect[2]) / 2 > 300
+    ]
+    assert len(right) == 4
+    layouts.apply_page_layout(spread, "right", "blank")
+    assert not [slot for slot in spread.slots if slot.rect[0] > 300]
+
+
+def test_hero_replaces_everything_and_survives_page_layout_switch():
+    spread = layouts.make_spread(1, 2, 3)
+    spread.slots[0].photo_id = "photo-a"
+    layouts.apply_spread_layout(spread, "hero")
+    assert spread.spread_layout == "hero"
+    assert len(spread.slots) == 1
+    assert spread.slots[0].photo_id is None
+    assert spread.slots[0].rect == (-3.0, -3.0, 603.0, 303.0)
+
+    spread.slots[0].photo_id = "hero-photo"
+    layouts.apply_page_layout(spread, "right", "quad")
+    assert spread.spread_layout == "none"
+    assert len(spread.slots) == 4
+    assert all(slot.role == "photo" for slot in spread.slots)
+    assert [slot.photo_id for slot in spread.slots].count("hero-photo") == 1
+
+
+def test_background_keeps_overlay_slots():
+    spread = layouts.make_spread(1, 2, 3)
+    spread.slots[0].photo_id = "photo-a"
+    layouts.apply_spread_layout(spread, "background")
+    assert spread.spread_layout == "background"
+    backgrounds = [slot for slot in spread.slots if slot.role == "background"]
+    assert len(backgrounds) == 1
+    assert backgrounds[0].rect == (-3.0, -3.0, 603.0, 303.0)
+    assert len([slot for slot in spread.slots if slot.role == "photo"]) == 2
+
+    layouts.apply_page_layout(spread, "left", "duo")
+    assert len([slot for slot in spread.slots if slot.role == "background"]) == 1
+
+    layouts.apply_spread_layout(spread, "none")
+    assert spread.spread_layout == "none"
+    assert not [slot for slot in spread.slots if slot.role == "background"]
+
+
+# ---------------------------------------------------------------- presets
+
+
+def test_preset_values():
+    preset = get_preset(PRESET_ID)
+    assert preset.trim_mm == (300.0, 300.0)
+    assert preset.bleed_mm == 3.0
+    assert preset.first_page_side == "right"
+    assert preset.page_step == 4 and preset.page_remainder == 2
+    assert preset.color_policy == "srgb"
+    assert preset.pdf_version == "1.3"
+
+
+@pytest.mark.parametrize("count", [26, 30, 34, 202])
+def test_valid_page_counts(count):
+    assert validate_page_count(get_preset(PRESET_ID), count) is None
+
+
+@pytest.mark.parametrize("count", [22, 24, 25, 28, 200, 204])
+def test_invalid_page_counts(count):
+    assert validate_page_count(get_preset(PRESET_ID), count) is not None
+
+
+def test_spine_and_cover_geometry():
+    preset = get_preset(PRESET_ID)
+    assert spine_mm(preset, 26) == 6.6
+    assert spine_mm(preset, 26, override_mm=12.5) == 12.5
+    assert spine_mm(preset, 202) == pytest.approx(24.2, abs=0.01)
+
+    geometry_ = cover_geometry(preset, 26)
+    assert geometry_["spine_mm"] == 6.6
+    assert geometry_["width_mm"] == 636.6
+    assert geometry_["height_mm"] == 330.0
+    back, spine, front = geometry_["back"], geometry_["spine"], geometry_["front"]
+    assert back == (15.0, 15.0, 315.0, 315.0)
+    assert spine == (315.0, 15.0, 321.6, 315.0)
+    assert front == (321.6, 15.0, 621.6, 315.0)
+    barcode = geometry_["barcode"]
+    assert barcode is not None
+    assert back[0] <= barcode[0] < barcode[2] <= back[2]
+    assert back[1] <= barcode[1] < barcode[3] <= back[3]
+
+
+# ---------------------------------------------------------------- geometry
+
+
+def test_page_boxes():
+    preset = get_preset(PRESET_ID)
+    assert geometry.spread_bounds(preset) == (-3.0, -3.0, 603.0, 303.0)
+    assert geometry.page_media_rect(preset, "left") == (-3.0, -3.0, 303.0, 303.0)
+    assert geometry.page_media_rect(preset, "right") == (297.0, -3.0, 603.0, 303.0)
+    assert geometry.page_trim_rect(preset, "right") == (300.0, 0.0, 600.0, 300.0)
+    assert geometry.rect_on_page((300.0, 0.0, 600.0, 300.0), "right") == (0.0, 0.0, 300.0, 300.0)
+
+
+def test_crop_box_is_bounded_and_aspect_matched():
+    rng = random.Random(7)
+    for _ in range(500):
+        image_w = rng.randint(1000, 8000)
+        image_h = rng.randint(1000, 8000)
+        slot_w = rng.uniform(50.0, 600.0)
+        slot_h = rng.uniform(50.0, 300.0)
+        zoom = rng.choice([1.0, 1.0, 1.5, 2.0, 4.0])
+        focus_x = rng.random()
+        focus_y = rng.random()
+
+        left, top, right, bottom = geometry.cover_crop_box(
+            image_w, image_h, slot_w, slot_h, zoom, focus_x, focus_y
+        )
+        assert 0 <= left < right <= image_w
+        assert 0 <= top < bottom <= image_h
+
+        crop_w = right - left
+        crop_h = bottom - top
+        aspect_error = abs(crop_w - crop_h * (slot_w / slot_h))
+        assert aspect_error <= 3.0, (image_w, image_h, slot_w, slot_h, aspect_error)
+
+
+def test_crop_box_zoom_and_focus():
+    full = geometry.cover_crop_box(4000, 2000, 100.0, 100.0, 1.0, 0.5, 0.5)
+    zoomed = geometry.cover_crop_box(4000, 2000, 100.0, 100.0, 2.0, 0.5, 0.5)
+    full_area = (full[2] - full[0]) * (full[3] - full[1])
+    zoom_area = (zoomed[2] - zoomed[0]) * (zoomed[3] - zoomed[1])
+    assert zoom_area <= full_area * 0.26
+    assert zoom_area >= full_area * 0.24
+
+    left_focus = geometry.cover_crop_box(4000, 2000, 100.0, 100.0, 1.0, 0.0, 0.5)
+    right_focus = geometry.cover_crop_box(4000, 2000, 100.0, 100.0, 1.0, 1.0, 0.5)
+    assert left_focus[0] == 0
+    assert right_focus[2] == 4000
+
+
+def test_effective_dpi_matches_slot():
+    # 3000 x 2000 px in a 254 x 169.33 mm slot is exactly 300 dpi.
+    dpi = geometry.effective_dpi(3000, 2000, 254.0, 254.0 * 2 / 3)
+    assert dpi == pytest.approx(300.0, abs=1.0)
+    # Zooming in uses a smaller part of the source for the same slot.
+    zoomed = geometry.effective_dpi(3000, 2000, 254.0, 254.0 * 2 / 3, zoom=2.0)
+    assert zoomed == pytest.approx(150.0, abs=1.0)
+
+
+def test_text_safe_area_respects_gutter():
+    preset = get_preset(PRESET_ID)
+    assert geometry.text_fits_safe(preset, "right", (310.0, 10.0, 590.0, 290.0))
+    assert not geometry.text_fits_safe(preset, "right", (305.0, 10.0, 590.0, 290.0))
+    assert geometry.text_fits_safe(preset, "left", (10.0, 10.0, 290.0, 290.0))
+    assert not geometry.text_fits_safe(preset, "left", (10.0, 10.0, 295.0, 290.0))
+
+
+# ---------------------------------------------------------------- storage
+
+
+@pytest.fixture()
+def isolated_projects(tmp_path, monkeypatch):
+    """Isolated library + settings; books created under tmp."""
+    import json as _json
+
+    from app import settings as settings_module
+
+    storage.configure_library(tmp_path / "library.json", legacy_dir=None)
+    settings_file = tmp_path / "settings.json"
+    books_dir = tmp_path / "books"
+    settings_file.write_text(
+        _json.dumps({"default_parent_dir": str(books_dir), "last_parent_dir": None}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings_module, "SETTINGS_FILE", settings_file)
+    return tmp_path
+
+
+def test_project_lifecycle(isolated_projects):
+    project = storage.create_project("Sommer 2026", PRESET_ID, 26)
+    assert project.id.startswith("sommer-2026-")
+    assert isinstance(project, Project)
+    assert project.cover.title == "Sommer 2026"
+
+    loaded = storage.load_project(project.id)
+    assert loaded.page_count == 26
+    assert len(loaded.spreads) == 14
+
+    loaded.title = "Sommer am Meer"
+    storage.save_project(loaded)
+    assert storage.load_project(project.id).title == "Sommer am Meer"
+
+    summaries = storage.list_projects()
+    assert [summary.id for summary in summaries] == [project.id]
+    assert summaries[0].cover_thumb_url is None
+
+    storage.add_pages(loaded, 4)
+    assert loaded.page_count == 30
+    assert layouts.page_numbers(loaded.spreads) == list(range(1, 31))
+    assert storage.load_project(project.id).page_count == 30
+
+    with pytest.raises(ValueError):
+        storage.add_pages(loaded, 2)
+
+    storage.delete_project(project.id)
+    assert storage.list_projects() == []
+
+
+def test_create_project_rejects_invalid_page_count(isolated_projects):
+    with pytest.raises(ValueError):
+        storage.create_project("Ungültig", PRESET_ID, 28)
+
+
+def test_project_id_traversal_is_rejected(isolated_projects):
+    with pytest.raises(ValueError):
+        storage.project_dir("../etc")
+
+
+def test_photo_import_creates_thumbnail_and_deduplicates(isolated_projects):
+    project = storage.create_project("Fotos", PRESET_ID, 26)
+    buffer = io.BytesIO()
+    Image.new("RGB", (640, 480), (200, 30, 40)).save(buffer, "JPEG")
+    data = buffer.getvalue()
+
+    photo = images.import_photo(project.id, "strand.jpg", "image/jpeg", data)
+    assert (photo.width, photo.height) == (640, 480)
+    assert photo.filename == f"{photo.id}.jpg"
+    assert images.photo_path(project.id, photo.id).is_file()
+    assert images.thumbnail_path(project.id, photo.id).is_file()
+
+    duplicate = images.import_photo(project.id, "strand-kopie.jpg", "image/jpeg", data)
+    assert duplicate.id == photo.id
+    assert len(storage.load_photos(project.id)) == 1
+
+    with pytest.raises(ValueError):
+        images.import_photo(project.id, "kaputt.jpg", "image/jpeg", b"not an image")

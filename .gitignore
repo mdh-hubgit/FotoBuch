@@ -1,4 +1,13 @@
 .venv/
 __pycache__/
 *.pyc
-.DS_Store
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+projects/*
+!projects/.gitkeep
+.cache/
+build/
+dist/
+desktop/tools/appimagetool
+*.AppImage

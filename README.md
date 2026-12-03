@@ -1,78 +1,133 @@
-# Fotobuch 30×30 (CEWE-Vorgaben)
+# Fotobuch Studio
 
-Lokale Anwendung zum Gestalten eines quadratischen Fotobuchs (30×30 cm) im
-Browser – läuft komplett auf deinem Linux-PC, keine Cloud, Fotos verlassen
-den Rechner nicht.
+Lokale Web-App für druckfertige Fotobücher im CEWE-Format **30 × 30 cm, Hardcover**.
+Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
 
-## Starten
+## Funktionen
+
+- **Foto über die Doppelseite** (`hero`): ein Bild randabfallend über 600 × 300 mm.
+- **Zwei Fotos pro Seite** (`duo`) und **vier Fotos pro Seite** (`quad`).
+- **Zwei Fotos im Bildformat**: Quadrat, 4:3 oder 16:9, diagonal angeordnet und
+  auf der rechten Seite spiegelbildlich; zusätzlich das klassische Hochformat.
+- **Foto als Spread-Hintergrund** (`background`) mit frei platzierbaren Overlay-Fotos.
+- **Freier Text**: beliebige Position, Größe, Schrift, Farbe, Ausrichtung, fett/kursiv.
+- Bildausschnitt per Zoom und Fokuspunkt, effektive dpi-Anzeige.
+- Cover-Gestaltung mit Rückseite, Rücken, Vorderseite, Titel und Barcode-Freifläche.
+- Autosave, Undo/Redo, Preflight und Export-Fortschritt.
+- CEWE-Preset: 26–202 Seiten in 4er-Schritten, 3 mm Beschnitt, sRGB, PDF 1.3.
+- **Bibliothek**: Bücher liegen in selbstständigen Ordnern, standardmäßig unter
+  `~/Fotobuecher`; beim Anlegen kann ein beliebiger Ordner gewählt werden.
+- **Flipbook-Export**: blätterbares HTML5-Buch als ZIP, offline auf Android, iPad
+  und am Computer.
+
+## AppImage (empfohlen)
+
+`dist/Fotobuch-Studio-1.0.0-x86_64.AppImage` doppelklicken. Die App startet einen
+lokalen Server auf einem freien Loopback-Port und öffnet den Standardbrowser.
+Es wird kein System-Python und kein Terminal benötigt.
+
+- Linux x86_64 mit FUSE 2. Falls FUSE fehlt:
+  `./Fotobuch-Studio-1.0.0-x86_64.AppImage --appimage-extract-and-run`
+- Browser: Firefox, Chromium oder Chrome.
+- Der native Ordnerdialog nutzt `kdialog` oder `zenity`; fehlen beide, kann der
+  Pfad im Dialog manuell eingegeben werden.
+- „Beenden“ im Editor beendet Server und App; alternativ das Browserfenster
+  schließen und die App per Signal beenden.
+
+### AppImage selbst bauen
+
+Voraussetzungen: Python ≥ 3.11, Node ≥ 20 (oder pnpm), `pyinstaller` und
+`appimagetool`. Letzteres liegt unter `desktop/tools/appimagetool` (siehe
+`scripts/build_appimage.sh`).
 
 ```bash
-./start.sh
+.venv/bin/pip install -r backend/requirements-build.txt
+bash scripts/build_appimage.sh
 ```
 
-Beim ersten Start wird eine Python-virtualenv (`.venv`) angelegt und die
-Abhängigkeiten installiert. Danach öffnet sich die Anwendung unter
-<http://127.0.0.1:8765> im Browser. Beenden mit Strg+C.
+Das Skript baut Frontend und PyInstaller-Bundle und erzeugt
+`dist/Fotobuch-Studio-<Version>-x86_64.AppImage`.
 
-## Funktionsweise
+## Entwicklung starten
 
-1. **Fotobuch-Ordner angeben** – dort liegen deine Fotos (JPG, PNG, WebP,
-   TIFF, HEIC) und die Projektdatei `project.json`. Alles bleibt in diesem
-   einen Verzeichnis.
-2. **Doppelseiten hinzufügen** und pro Doppelseite ein Layout wählen:
-   - **Einzelseiten gestalten** – linke/rechte Seite je „Leer“, „1 Foto“,
-     „2 Fotos“ oder „4 Fotos“ (2×2)
-   - **Foto auf Doppelseite** – ein Foto über die ganze Aufschlagseite
-   - **Hintergrundfoto + 2 Fotos** bzw. **+ 4 Fotos** – Foto als Hintergrund
-     mit überlagerten, weiß gerahmten Bildern
-3. **Bilder zuweisen** – per Drag & Drop aus der Foto-Leiste in ein
-   Bildfeld. Jedes Bildfeld bietet volle Crop-Kontrolle:
-   - Bild im Rahmen **verschieben** (ziehen)
-   - Bild **vergrößern/verkleinern** (Mausrad; verkleinert zeigt es den
-     Seitenhintergrund als Rand)
-   - **Rahmengröße ändern** (Eckpunkte des ausgewählten Feldes)
-   - „Bild zurücksetzen“ stellt Zoom, Position und Rahmen zurück
-4. **Rand lassen (CEWE)** – pro Doppelseite ein Rand in mm einstellbar;
-   alle Foto-Bereiche werden entsprechend eingezogen. Die Seiten-
-   hintergrundfarbe ist frei wählbar (Standard: dunkles Grau für guten
-   Kontrast zu den Fotos).
-5. **Freie Textpositionierung** – „Textfeld hinzufügen“, dann ziehen zum
-   Verschieben, Doppelklick zum Bearbeiten, Eckpunkt zum Skalieren; Schrift-
-   größe, Farbe, Ausrichtung, Drehung und Fettstellung im Inspektor rechts.
-6. **Umschlag** – vorderes/hinteres Cover per Drag & Drop, Buchrücken mit
-   einstellbarer Breite und Rückentext, Hintergrundfarbe, freie Textfelder.
-7. **Export** – zwei PDF-Varianten:
-   - **Druck-PDF (CEWE)**: montierter Umschlag (650×326 mm bei 30 mm
-     Rücken) + Doppelseiten 606×306 mm inkl. 3 mm Beschnitt – passend zur
-     [CEWE-Druckdatenanleitung](https://cewe-print.de)
-   - **Ansichts-PDF**: Deckblatt + jede Seite einzeln 30×30 cm – zum
-     Anschauen auf PC oder Tablet
+Voraussetzungen: Python ≥ 3.11, Node ≥ 20 (oder pnpm mit verwalteter Node-Version).
 
-## Eingebaute Prüfungen beim Export
+```bash
+# einmalig
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
+cd frontend && pnpm install && cd ..
 
-- Bildauflösung unter ~150 dpi in platzierter Größe (Ziel: 300 dpi)
-- Leere Bildfelder
-- Text im Beschnitt, näher als 5 mm am Zuschnittrand oder im Bindungsbereich
-- Inhalt auf der linken Hälfte der Startseite (diese ist eine Einzelseite rechts)
-- Text, der nicht in sein Feld passt
+# Backend (Terminal 1)
+.venv/bin/uvicorn backend.app.main:app --reload --port 8000
 
-## CEWE-Maße (konfigurierbar in `app/settings.py`)
+# Frontend (Terminal 2)
+cd frontend && pnpm dev
+```
 
-| Größe | Wert |
-|---|---|
-| Seite (Endformat) | 300 × 300 mm |
-| Beschnitt Innenseiten | 3 mm außen |
-| Doppelseite (Datenformat) | 606 × 306 mm |
-| Sicherheitsabstand | 5 mm zum Zuschnitt, 8 mm zur Bindung |
-| Umschlagszugabe | 10 mm (je nach Produkt 10–15 mm) |
-| Rückenbreite | standardmäßig 30 mm, im Editor einstellbar |
-| Zielauflösung | 300 dpi |
+Editor: <http://127.0.0.1:5173> · API: <http://127.0.0.1:8000/api/health>
 
-## Entwicklung
+Für den Produktionsbetrieb `cd frontend && pnpm build`; FastAPI liefert dann
+`frontend/dist` unter <http://127.0.0.1:8000> aus.
 
-- Backend: Python/FastAPI (`app/main.py`), nur lokal auf `127.0.0.1`
-- PDF-Export: PyMuPDF mit eingebetteten Schriften (Noto Sans, Ubuntu,
-  FiraGO, Fira Mono – über `pymupdf-fonts`)
-- Frontend: schlichtes Vanilla-JS unter `app/static/`
-- Testlauf ohne Server: `python scripts/test_export.py` erzeugt Testbilder
-  und beide PDF-Varianten in `/tmp/fotobuch_test`
+## Arbeitsablauf
+
+1. **Neues Fotobuch** anlegen: Titel, Preset, Seitenzahl und Speicherort.
+   Standard ist `~/Fotobuecher`, alternativ ein eigener Ordner (z. B. neben den
+   Urlaubsfotos). Fotos werden in den Buchordner kopiert.
+2. Fotos über die Ablage unten importieren (JPG, PNG, WEBP, TIFF, BMP).
+3. Spread wählen, Layout anwenden, Fotos per Drag & Drop zuweisen.
+4. Bildausschnitt im Reiter **Bild** justieren, Texte im Reiter **Text** platzieren.
+5. **Prüfung** ausführen; Fehler beheben, Warnungen bewerten. Fehler blockieren
+   den Druck-Export.
+6. **Export** starten:
+   - **Druckdateien für CEWE** → ZIP mit `inside.pdf`, `cover.pdf`, `preflight.json`.
+   - **Flipbook (HTML5)** → ZIP mit `index.html`, Seitenbildern und Vorlagen.
+7. Druck-PDFs bei CEWE hochladen oder das Flipbook-ZIP entpacken und
+   `index.html` öffnen.
+
+Eine Demo mit allen fünf Layouts erzeugt:
+
+```bash
+.venv/bin/python scripts/seed_demo.py
+# optional: --parent-dir /pfad/zu/Fotobuecher
+```
+
+Bestehende Buchordner lassen sich über **Ordner hinzufügen** in die Bibliothek
+aufnehmen. Wird ein Ordner verschoben, zeigt die Projektliste „Ordner fehlt“ und
+bietet **Ordner suchen** an. Entfernen aus der Bibliothek löscht keine Dateien.
+
+## Datenablage
+
+- Standardordner für Bücher: `~/Fotobuecher` (per Umgebungsvariable
+  `FOTOBOOK_BOOKS_DIR` änderbar).
+- Bibliotheksindex: `~/.local/share/fotobuch-studio/library.json`.
+- Einstellungen: `~/.config/fotobuch-studio/settings.json`.
+- Cache: `~/.cache/fotobuch-studio/`.
+- Jeder Buchordner ist selbstständig: `project.json`, `photos/`, `thumbnails/`,
+  `exports/`, `photos.json`. Der Ordner kann kopiert oder verschoben werden;
+  danach in der App neu verknüpfen.
+- Alte Projekte aus `projects/` im Programmordner werden beim ersten Start
+  automatisch in die Bibliothek übernommen.
+
+## CEWE-Hinweise
+
+Die Werte stammen aus der CEWE-Anleitung „CEWE FOTOBUCH mit Adobe® InDesign® gestalten“
+und der CEWE-Produktseite (Stand 30.11.2026):
+
+- Innenseiten: 3 mm Beschnitt, sRGB, PDF 1.3, Schriften eingebettet.
+- 300 dpi empfohlen, 90 dpi Minimum.
+- Erste Innenseite rechts, letzte Seite links; Seitenzahl ab 26 in 4er-Schritten.
+- Cover: 10–15 mm Umschlagzugabe (hier 15 mm angenommen), Barcode-Fläche freihalten.
+
+**Nicht offiziell belegt:** Die Rückenbreite wird geschätzt (Papierstärke × Seiten/2 +
+Deckelzugabe). Vor dem Druck mit dem CEWE-Vorlagen-Generator abgleichen und in der App
+unter **Cover → Rückenbreite** überschreiben. CEWE ergänzt produktionsseitig eine weiße
+Doppelseite mit Barcode.
+
+## Tests
+
+```bash
+.venv/bin/python -m pytest -q backend/tests
+cd frontend && pnpm build
+```
