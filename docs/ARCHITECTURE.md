@@ -288,6 +288,13 @@ Papierkorb; es wird nie ein beliebiger Elternordner rekursiv gelöscht.
 Der native Ordnerdialog nutzt `kdialog`, sonst `zenity`; ist beides nicht
 vorhanden, liefert die API 501 und die Oberfläche bietet ein manuelles Pfadfeld.
 
+Externe Helfer (Browser, Ordnerdialog, Dateimanager, Papierkorb) werden mit
+bereinigter Umgebung gestartet: `LD_LIBRARY_PATH`, `GSETTINGS_SCHEMA_DIR`,
+`APPDIR`/`APPIMAGE` und ähnliche Bundle-Variablen werden entfernt. Sonst lädt
+z. B. `kde-open` die gebündelten Bibliotheken der AppImage (etwa `libcrypto`)
+und stürzt mit `SIGBUS` ab; KDE zeigt dann einen Absturzbericht, obwohl der
+Server der App weiterläuft.
+
 `desktop/fotobuch-studio.spec` bündelt Backend, Presets, Assets,
 Flipbook-Vorlage und `frontend/dist` als PyInstaller-onedir-Bundle.
 `scripts/build_appimage.sh` baut Frontend + Bundle, erzeugt den AppDir und ruft

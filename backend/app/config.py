@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 IS_DESKTOP = os.environ.get("FOTOBOOK_DESKTOP") == "1"
 
 # In a PyInstaller bundle ``_MEIPASS`` contains the data files while the
@@ -31,6 +31,65 @@ def _env_path(name: str, default: Path) -> Path:
 def _xdg(name: str, fallback: str) -> Path:
     raw = os.environ.get(name)
     return Path(raw).expanduser() if raw else Path.home() / fallback
+
+
+# Variables that the AppImage/PyInstaller runtime adds for its bundled
+# libraries.  Child processes such as xdg-open, kdialog or gio must not inherit
+# them: loading the bundled libcrypto/Qt libraries into a system KDE helper can
+# crash it with SIGBUS.
+BUNDLE_ENV_KEYS = (
+    "LD_LIBRARY_PATH",
+    "LD_LIBRARY_PATH_ORIG",
+    "LD_PRELOAD",
+    "PYTHONHOME",
+    "PYTHONPATH",
+    "GSETTINGS_SCHEMA_DIR",
+    "QT_PLUGIN_PATH",
+    "QML2_IMPORT_PATH",
+    "QT_QPA_PLATFORM_PLUGIN_PATH",
+    "GI_TYPELIB_PATH",
+)
+
+# AppImage runtime variables.  A helper must look like a normal desktop
+# program; pointing APPIMAGE/APPDIR at Fotobuch Studio only confuses nested
+# launchers.
+_APPIMAGE_ENV_KEYS = ("APPDIR", "APPIMAGE", "ARGV0", "OWD")
+
+
+def external_env() -> dict[str, str]:
+    """Environment for external desktop helpers (browser, dialogs, trash).
+
+    The frozen app keeps its bundled libraries usable for itself, but helpers
+    launched by the app must resolve the system libraries.  Paths that point
+    into an AppImage mount are removed from PATH/XDG search paths as well.
+    """
+    env = os.environ.copy()
+    for key in (*BUNDLE_ENV_KEYS, *_APPIMAGE_ENV_KEYS):
+        env.pop(key, None)
+
+    appdir = os.environ.get("APPDIR", "").rstrip("/")
+
+    def is_bundle_path(part: str) -> bool:
+        normalized = part.rstrip("/")
+        if not normalized:
+            return True
+        if appdir and normalized.startswith(appdir + "/"):
+            return True
+        # AppImage mounts are always below /tmp/.mount_*.  An inherited mount
+        # may still be present when APPDIR was already replaced by our own
+        # runtime, so check the path itself instead of relying on APPDIR.
+        return "/.mount_" in normalized
+
+    for key in ("PATH", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS"):
+        value = env.get(key)
+        if not value:
+            continue
+        parts = [part for part in value.split(os.pathsep) if not is_bundle_path(part)]
+        if parts:
+            env[key] = os.pathsep.join(parts)
+        else:
+            env.pop(key, None)
+    return env
 
 
 # User data: library index, settings, caches and desktop state.  The photo

@@ -31,7 +31,7 @@ import webbrowser
 from pathlib import Path
 
 APP_NAME = "Fotobuch Studio"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -71,6 +71,35 @@ def _setup_logging(log_file: Path) -> logging.Logger:
     return logger
 
 
+def _external_env() -> dict[str, str]:
+    """Environment for external desktop helpers (import lazily: env is set in main)."""
+    try:
+        from backend.app.config import external_env  # noqa: PLC0415
+
+        return external_env()
+    except Exception:
+        # The error dialog path may run before the backend is importable.
+        env = os.environ.copy()
+        for key in (
+            "LD_LIBRARY_PATH",
+            "LD_LIBRARY_PATH_ORIG",
+            "LD_PRELOAD",
+            "PYTHONHOME",
+            "PYTHONPATH",
+            "GSETTINGS_SCHEMA_DIR",
+            "QT_PLUGIN_PATH",
+            "QML2_IMPORT_PATH",
+            "QT_QPA_PLATFORM_PLUGIN_PATH",
+            "GI_TYPELIB_PATH",
+            "APPDIR",
+            "APPIMAGE",
+            "ARGV0",
+            "OWD",
+        ):
+            env.pop(key, None)
+        return env
+
+
 def _show_error(message: str) -> None:
     """Best-effort desktop error dialog; never raise."""
     commands: list[list[str]] = []
@@ -80,9 +109,10 @@ def _show_error(message: str) -> None:
         commands.append(["zenity", "--error", "--text", message])
     if shutil.which("notify-send"):
         commands.append(["notify-send", APP_NAME, message])
+    env = _external_env()
     for command in commands:
         try:
-            subprocess.run(command, check=False, timeout=15)
+            subprocess.run(command, check=False, timeout=15, env=env)
             return
         except Exception:
             continue
@@ -162,10 +192,40 @@ def _wait_for_health(port: int, timeout: float = 45.0) -> bool:
 
 
 def _open_browser(port: int) -> None:
+    url = f"http://127.0.0.1:{port}/"
+    env = _external_env()
+    # Do not use webbrowser.open() first: it spawns xdg-open with the
+    # AppImage's LD_LIBRARY_PATH, which can crash KDE's kde-open with SIGBUS.
+    for name, command in (
+        ("xdg-open", ["xdg-open", url]),
+        ("gio", ["gio", "open", url]),
+        ("kde-open", ["kde-open", url]),
+    ):
+        if not shutil.which(name):
+            continue
+        try:
+            subprocess.Popen(
+                command,
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return
+        except OSError:
+            continue
+
+    # Last resort (source checkouts / unusual desktops): temporarily hide the
+    # bundle variables so webbrowser's child process gets system libraries.
+    from backend.app.config import BUNDLE_ENV_KEYS  # noqa: PLC0415
+
+    saved = {key: os.environ.pop(key) for key in BUNDLE_ENV_KEYS if key in os.environ}
     try:
-        webbrowser.open(f"http://127.0.0.1:{port}/", new=2)
+        webbrowser.open(url, new=2)
     except Exception:
         logging.getLogger(__name__).exception("Browser konnte nicht geoeffnet werden")
+    finally:
+        os.environ.update(saved)
 
 
 def _open_existing(state_file: Path, open_browser: bool = True) -> bool:

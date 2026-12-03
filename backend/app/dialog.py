@@ -14,6 +14,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .config import external_env
+
 DEFAULT_TITLE = "Ordner waehlen"
 DIALOG_TIMEOUT = 300  # generous; a human is interacting
 
@@ -56,6 +58,7 @@ def pick_directory(start_dir: str | None = None, title: str = DEFAULT_TITLE) -> 
                 timeout=DIALOG_TIMEOUT,
                 shell=False,
                 check=False,
+                env=external_env(),
             )
         except (OSError, subprocess.TimeoutExpired):
             result = None
@@ -83,6 +86,7 @@ def pick_directory(start_dir: str | None = None, title: str = DEFAULT_TITLE) -> 
                 timeout=DIALOG_TIMEOUT,
                 shell=False,
                 check=False,
+                env=external_env(),
             )
         except (OSError, subprocess.TimeoutExpired):
             result = None

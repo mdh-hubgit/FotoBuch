@@ -37,6 +37,25 @@ def test_kdialog_success(monkeypatch, tmp_path):
     assert "--title" in calls[0]
 
 
+def test_dialog_does_not_leak_appimage_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_Fotobu123/usr/lib")
+    monkeypatch.setenv("APPDIR", "/tmp/.mount_Fotobu123")
+    monkeypatch.setenv("PATH", "/tmp/.mount_Fotobu123/usr/bin:/usr/bin:/bin")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/kdialog" if name == "kdialog" else None)
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured.update(kwargs)
+        return FakeCompleted(0, stdout=str(tmp_path) + "\n")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    dialog.pick_directory(start_dir=str(tmp_path), title="Wählen")
+
+    assert "LD_LIBRARY_PATH" not in captured["env"]
+    assert "APPDIR" not in captured["env"]
+    assert captured["env"]["PATH"] == "/usr/bin:/bin"
+
+
 def test_kdialog_cancel_returns_none(monkeypatch, tmp_path):
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/kdialog" if name == "kdialog" else None)
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: FakeCompleted(1, stdout=""))

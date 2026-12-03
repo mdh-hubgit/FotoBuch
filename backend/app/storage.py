@@ -25,7 +25,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import settings
-from .config import DEFAULT_BOOKS_DIR, LEGACY_PROJECTS_DIR, LIBRARY_FILE, RESOURCE_ROOT
+from .config import DEFAULT_BOOKS_DIR, LEGACY_PROJECTS_DIR, LIBRARY_FILE, RESOURCE_ROOT, external_env
 from .layouts import default_spreads, make_spread, page_slots
 from .library import Library
 from .models import PhotoAsset, Project, ProjectSummary, utcnow
@@ -456,6 +456,7 @@ def _move_to_trash(path: Path) -> None:
             timeout=120,
             shell=False,
             check=False,
+            env=external_env(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ValueError("Verschieben in den Papierkorb fehlgeschlagen.") from exc
@@ -509,6 +510,7 @@ def reveal_project(project_id: str) -> bool:
             stderr=subprocess.DEVNULL,
             start_new_session=True,
             shell=False,
+            env=external_env(),
         )
     except OSError:
         return False

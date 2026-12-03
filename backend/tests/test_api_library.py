@@ -124,12 +124,21 @@ def test_reveal_204(client, env, monkeypatch):
     project = _create(client, env)
     pid = project["id"]
     calls = []
+    popen_kwargs = {}
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_Fotobu123/usr/lib")
     monkeypatch.setattr(storage.shutil, "which", lambda name: "/usr/bin/xdg-open" if name == "xdg-open" else None)
-    monkeypatch.setattr(storage.subprocess, "Popen", lambda cmd, **k: calls.append(cmd) or _Popen())
+
+    def fake_popen(cmd, **kwargs):
+        calls.append(cmd)
+        popen_kwargs.update(kwargs)
+        return _Popen()
+
+    monkeypatch.setattr(storage.subprocess, "Popen", fake_popen)
     r = client.post(f"/api/projects/{pid}/reveal")
     assert r.status_code == 204
     assert calls and calls[0][0] == "/usr/bin/xdg-open"
     assert calls[0][1] == str(storage.project_dir(pid))
+    assert "LD_LIBRARY_PATH" not in popen_kwargs["env"]
 
 
 def test_reveal_missing_folder_opens_parent(client, env, monkeypatch):

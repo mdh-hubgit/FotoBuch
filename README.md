@@ -22,12 +22,12 @@ Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
 
 ## AppImage (empfohlen)
 
-`dist/Fotobuch-Studio-1.0.0-x86_64.AppImage` doppelklicken. Die App startet einen
+`dist/Fotobuch-Studio-1.0.1-x86_64.AppImage` doppelklicken. Die App startet einen
 lokalen Server auf einem freien Loopback-Port und öffnet den Standardbrowser.
 Es wird kein System-Python und kein Terminal benötigt.
 
 - Linux x86_64 mit FUSE 2. Falls FUSE fehlt:
-  `./Fotobuch-Studio-1.0.0-x86_64.AppImage --appimage-extract-and-run`
+  `./Fotobuch-Studio-1.0.1-x86_64.AppImage --appimage-extract-and-run`
 - Browser: Firefox, Chromium oder Chrome.
 - Der native Ordnerdialog nutzt `kdialog` oder `zenity`; fehlen beide, kann der
   Pfad im Dialog manuell eingegeben werden.
