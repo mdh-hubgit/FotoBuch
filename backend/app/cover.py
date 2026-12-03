@@ -66,6 +66,13 @@ def render_cover_pdf(project, preset, out_path) -> dict:
     tx0, ty0, tx1, ty1 = _rect_to_pdf_pt(trim_box, width_mm, height_mm, 0.0)
     canvas.setTrimBox((tx0, ty0, tx1, ty1))
 
+    # Base colour under all cover photos, so a cover without photos still has
+    # a readable (white on deep green) title instead of white on white.
+    canvas.saveState()
+    canvas.setFillColorRGB(18 / 255.0, 60 / 255.0, 56 / 255.0)
+    canvas.rect(0.0, 0.0, page_w_pt, page_h_pt, stroke=0, fill=1)
+    canvas.restoreState()
+
     tmpfiles: list[str] = []
     images_count = 0
     try:

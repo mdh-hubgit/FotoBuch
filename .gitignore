@@ -7,3 +7,7 @@ frontend/dist/
 projects/*
 !projects/.gitkeep
 .cache/
+build/
+dist/
+desktop/tools/appimagetool
+*.AppImage

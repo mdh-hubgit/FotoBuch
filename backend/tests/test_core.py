@@ -222,7 +222,19 @@ def test_text_safe_area_respects_gutter():
 
 @pytest.fixture()
 def isolated_projects(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage, "PROJECTS_DIR", tmp_path)
+    """Isolated library + settings; books created under tmp."""
+    import json as _json
+
+    from app import settings as settings_module
+
+    storage.configure_library(tmp_path / "library.json", legacy_dir=None)
+    settings_file = tmp_path / "settings.json"
+    books_dir = tmp_path / "books"
+    settings_file.write_text(
+        _json.dumps({"default_parent_dir": str(books_dir), "last_parent_dir": None}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings_module, "SETTINGS_FILE", settings_file)
     return tmp_path
 
 

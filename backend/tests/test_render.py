@@ -1,6 +1,7 @@
 """Tests for render.py, cover.py, preflight.py, export.py."""
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import time
@@ -11,7 +12,7 @@ import pytest
 from PIL import Image
 from pypdf import PdfReader
 
-from app import cover, export, layouts, preflight, render, storage
+from app import cover, export, flipbook, layouts, preflight, render, storage
 from app.geometry import mm_to_pt
 from app.models import PhotoAsset, Project, TextElement
 from app.presets import cover_geometry, get_preset, spine_mm
@@ -78,8 +79,22 @@ def _make_project(tmp_path: Path, monkeypatch, page_count: int = 26,
     (proj_dir / "project.json").write_text(
         json.dumps(project.model_dump(mode="json")), encoding="utf-8"
     )
-    monkeypatch.setattr(storage, "PROJECTS_DIR", tmp_path)
+    storage.configure_library(tmp_path / "library.json", legacy_dir=tmp_path / "no-legacy")
+    storage.library().register(project, proj_dir)
     return project
+
+
+def _isolate_settings(tmp_path: Path, monkeypatch) -> None:
+    import json as _json
+
+    from app import settings as settings_module
+
+    settings_file = tmp_path / "settings.json"
+    settings_file.write_text(
+        _json.dumps({"default_parent_dir": str(tmp_path / "books"), "last_parent_dir": None}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings_module, "SETTINGS_FILE", settings_file)
 
 
 def _embedded_fonts(reader: PdfReader) -> list[str]:
@@ -309,6 +324,69 @@ def test_full_export_job_produces_zip(tmp_path, monkeypatch):
     shutil.rmtree(zip_path.parent, ignore_errors=True)
 
 
+def test_flipbook_zip_is_self_contained(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch, page_count=26)
+    preset = get_preset(PRESET_ID)
+    out = tmp_path / "flipbook.zip"
+
+    stats = flipbook.build_flipbook_zip(project, preset, out, page_px=600)
+    assert stats["pages"] == 30
+    assert stats["inner_pages"] == 26
+    assert out.is_file() and out.stat().st_size > 0
+
+    required = {
+        "index.html", "book.js", "flipbook.js", "flipbook.css",
+        "stPageFlip.css", "page-flip.browser.js", "manifest.webmanifest",
+        "LIESMICH.txt", "pages/cover-front.webp", "pages/cover-back.webp",
+        "pages/page-001.webp", "pages/page-026.webp",
+    }
+    with zipfile.ZipFile(out) as zf:
+        names = set(zf.namelist())
+        assert required <= names
+        html = zf.read("index.html").decode("utf-8")
+        assert "Testbuch" in html
+        assert "__TITLE__" not in html and "__PAGES__" not in html
+
+        js = zf.read("book.js").decode("utf-8")
+        assert js.startswith("window.FOTOBOOK = ")
+        data = json.loads(js.split("=", 1)[1].strip().rstrip(";"))
+        assert data["title"] == "Testbuch"
+        assert len(data["pages"]) == 30
+        assert data["pages"][0]["density"] == "hard"
+        assert data["pages"][-1]["label"] == "Rückseite"
+        assert data["pages"][1]["blank"] is True
+        assert data["pages"][-2]["blank"] is True
+
+        with Image.open(io.BytesIO(zf.read("pages/page-001.webp"))) as page:
+            assert page.size == (600, 600)
+
+
+def test_flipbook_export_job_produces_zip(tmp_path, monkeypatch):
+    storage.configure_library(tmp_path / "library.json", legacy_dir=tmp_path / "no-legacy")
+    _isolate_settings(tmp_path, monkeypatch)
+    books = tmp_path / "books"
+    books.mkdir()
+    project = storage.create_project("Flip", PRESET_ID, 26, parent_dir=books)
+    monkeypatch.setattr(flipbook, "PAGE_WIDTH_PX", 600)
+
+    job_id = export.start_flipbook_export(project.id)
+    assert export.job_kind(job_id) == "flipbook"
+
+    deadline = time.time() + 60
+    job = export.get_job(job_id)
+    while job.status in ("queued", "running") and time.time() < deadline:
+        time.sleep(0.05)
+        job = export.get_job(job_id)
+
+    assert job.status == "done", f"job failed: {job.error}"
+    assert job.files == ["index.html", "book.js", "pages/", "LIESMICH.txt"]
+    zip_path = export.job_zip_path(job_id)
+    with zipfile.ZipFile(zip_path) as zf:
+        names = set(zf.namelist())
+        assert {"index.html", "book.js", "pages/cover-front.webp"} <= names
+    shutil.rmtree(zip_path.parent, ignore_errors=True)
+
+
 def test_project_summary_uses_cover_photo_thumbnail(tmp_path, monkeypatch):
     project = _make_project(tmp_path, monkeypatch)
     summaries = storage.list_projects()
@@ -319,8 +397,11 @@ def test_project_summary_uses_cover_photo_thumbnail(tmp_path, monkeypatch):
 
 
 def test_export_error_status(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage, "PROJECTS_DIR", tmp_path)
-    project = storage.create_project("Exportfehler", PRESET_ID, 26)
+    storage.configure_library(tmp_path / "library.json", legacy_dir=tmp_path / "no-legacy")
+    _isolate_settings(tmp_path, monkeypatch)
+    books = tmp_path / "books"
+    books.mkdir()
+    project = storage.create_project("Exportfehler", PRESET_ID, 26, parent_dir=books)
 
     def boom(*args, **kwargs):
         raise RuntimeError("kaputt")
@@ -337,6 +418,7 @@ def test_export_error_status(tmp_path, monkeypatch):
 
 
 def test_export_missing_project_raises(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage, "PROJECTS_DIR", tmp_path)
+    storage.configure_library(tmp_path / "library.json", legacy_dir=tmp_path / "no-legacy")
+    _isolate_settings(tmp_path, monkeypatch)
     with pytest.raises(FileNotFoundError):
         export.start_export("nonexistent-project-xyz")

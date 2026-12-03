@@ -7,14 +7,20 @@ Frontend: React 19 + TypeScript + Vite, reines CSS.
 ## Verzeichnisse
 
 ```
-backend/app/        FastAPI, Modelle, Storage, Bildimport, Vorschau, Export
-backend/presets/    Anbieter-Presets als JSON
-backend/assets/     Schriften (Liberation), sRGB.icc
-backend/tests/      pytest
-frontend/src/       React-Editor
-docs/               dieser Vertrag
-projects/           Laufzeitdaten (nicht einchecken)
+backend/app/            FastAPI, Modelle, Library, Bildimport, Vorschau, Export
+backend/presets/        Anbieter-Presets als JSON
+backend/assets/         Schriften (Liberation), sRGB.icc, Flipbook-Vorlage
+backend/tests/          pytest
+frontend/src/           React-Editor
+desktop/                AppImage-Einstiegspunkt, PyInstaller-Spec, Icon
+scripts/                Demo-Seed und AppImage-Build
+docs/                   dieser Vertrag
+dist/                   gebaute AppImages (nicht einchecken)
 ```
+
+Laufzeitdaten liegen außerhalb des Programmordners (XDG, siehe
+„Bibliothek und Datenablage“). Der Buchordner ist selbstständig und kann
+kopiert oder verschoben werden.
 
 ## Koordinatensystem
 
@@ -159,28 +165,38 @@ Basis: `/api`.
 | Methode | Pfad | Zweck |
 |---|---|---|
 | GET | `/health` | Status |
+| GET | `/app-info` | `{desktop, version, books_dir}` für die Oberfläche |
+| POST | `/shutdown` | AppImage-Server beenden (nur Desktop) |
 | GET | `/presets` | alle Presets |
 | GET | `/presets/{id}` | ein Preset |
 | GET | `/layouts` | Layout-Vorlagen |
-| GET | `/projects` | Projektliste |
-| POST | `/projects` | `{title, preset_id, page_count}` anlegen |
+| GET | `/settings` | `default_parent_dir`, `last_parent_dir` |
+| PUT | `/settings` | letztes Speicherverzeichnis merken |
+| POST | `/system/pick-directory` | nativer Ordnerdialog; 501, wenn keiner verfügbar |
+| GET | `/projects` | Projektliste aus der Bibliothek |
+| POST | `/projects` | `{title, preset_id, page_count, parent_dir?, folder_name?}` anlegen |
 | GET | `/projects/{pid}` | Projekt laden |
 | PUT | `/projects/{pid}` | Projekt speichern (Autosave) |
-| DELETE | `/projects/{pid}` | Projekt löschen |
+| DELETE | `/projects/{pid}?files=false` | aus der Bibliothek entfernen; `files=true` verschiebt den Ordner in den Papierkorb |
+| POST | `/projects/{pid}/reveal` | Buchordner im Dateimanager öffnen |
+| POST | `/library/import` | `{path}` als Buch in die Bibliothek aufnehmen |
+| POST | `/library/{pid}/relocate` | `{path}` für ein verschobenes Buch neu verknüpfen |
 | POST | `/projects/{pid}/photos` | Multipart-Upload, Foto importieren |
 | GET | `/projects/{pid}/photos` | Fotoliste |
 | GET | `/projects/{pid}/photos/{fid}/thumbnail` | Thumbnail (JPEG) |
 | GET | `/projects/{pid}/photos/{fid}/file` | Original |
 | GET | `/projects/{pid}/preview/{spread_index}?width=1200` | Spread-Vorschau (PNG) |
 | POST | `/projects/{pid}/preflight` | Preflight-Bericht |
-| POST | `/projects/{pid}/export` | Export-Job starten → `{job_id}` |
-| GET | `/projects/{pid}/export/{job_id}` | Job-Status |
-| GET | `/projects/{pid}/export/{job_id}/download` | ZIP mit inside.pdf, cover.pdf, preflight.json |
+| POST | `/projects/{pid}/export?kind=print\|flipbook` | Export-Job starten → `{job_id}` |
+| GET | `/projects/{pid}/export/{job_id}` | Job-Status inkl. `kind` |
+| GET | `/projects/{pid}/export/{job_id}/download` | ZIP (`…-export.zip` bzw. `…-flipbook.zip`) |
 | POST | `/projects/{pid}/pages` | `{count: 4}` Seiten hinzufügen (CEWE-Schritt) |
 
-Projektliste: `{id, title, preset_id, page_count, updated_at, cover_thumb_url}`.
+Projektliste: `{id, title, preset_id, page_count, updated_at, cover_thumb_url, path, location, missing}`.
+`missing=true` heißt: Der Buchordner oder `project.json` wurde am erwarteten Pfad
+nicht gefunden; die Oberfläche bietet dann „Ordner suchen“ an.
 
-## Export
+## Export (Druck)
 
 - **inside.pdf**: eine Seite pro Druckseite (N Seiten), je 306 × 306 mm.
   - `MediaBox` = `BleedBox` = 306 × 306 mm, `TrimBox` = 300 × 300 mm (3 mm inset).
@@ -194,6 +210,82 @@ Projektliste: `{id, title, preset_id, page_count, updated_at, cover_thumb_url}`.
   - Barcode-Fläche hinten unten rechts bleibt weiß.
 - **preflight.json**: Fehler/Warnungen/Infos.
 - ZIP-Datei über den Download-Endpunkt.
+
+Der Druck-Export ist durch Preflight-Fehler blockiert. Für das Flipbook gilt
+diese Sperre bewusst nicht: Es ist eine digitale Vorschau des aktuellen Stands,
+keine Druckdatei.
+
+## Flipbook-Export
+
+`backend/app/flipbook.py` rendert das Buch mit derselben Pillow-Pipeline wie die
+Vorschau in ein eigenständiges HTML5-Flipbook (StPageFlip 2.0.7, MIT) und packt
+es als ZIP. Kein PDF, kein Netzwerk, kein Server nötig.
+
+- Seitenfolge: Vordercover, leere Umschlaginnenseite, alle Buchseiten, leere
+  Umschlaginnenseite, Rückcover. Das sind `page_count + 4` Ansichten.
+- Cover als „hard“, Innenseiten als „soft“; Umschlaginnenseiten sind leer.
+- Seitenbilder: WebP, Qualität 82, Standardbreite 2000 px pro Seite.
+- Dateien im ZIP: `index.html`, `book.js` (Titeldaten und Seitenliste),
+  `flipbook.js`, `flipbook.css`, `stPageFlip.css`, `page-flip.browser.js`,
+  `manifest.webmanifest`, `pages/*.webp`, `LIESMICH.txt`.
+- Der Download heißt `<projekt-id>-flipbook.zip`.
+- Läuft offline in aktuellen Browsern auf Android, iPad und Desktop; für
+  Android/iPad das ZIP entpacken und `index.html` öffnen.
+
+## Bibliothek und Datenablage
+
+Jedes Buch ist ein selbstständiger Ordner:
+
+```
+<Buchordner>/
+  project.json      Projekt inkl. Seiten, Layouts, Texte, Cover
+  photos.json       Metadaten der importierten Fotos
+  photos/           kopierte Originale
+  thumbnails/       Vorschaubilder
+  exports/          erzeugte Export-ZIPs (temporär)
+```
+
+Der zentrale Bibliotheksindex enthält nur `id → absoluter Pfad` und wird beim
+Start mit dem Dateisystem abgeglichen. Fehlt ein Ordner, bleibt das Projekt
+gelistet und wird als `missing` markiert; über „Ordner suchen“ lässt es sich
+neu verknüpfen. Beim Aufnehmen eines vorhandenen Ordners (`/library/import`)
+wird `project.json` gelesen und die Buch-ID aus dem Inhalt verwendet.
+
+Speicherorte (überschreibbar per `FOTOBOOK_*`-Umgebungsvariablen):
+
+| Zweck | Standard |
+|---|---|
+| Bücher | `~/Fotobuecher` (`FOTOBOOK_BOOKS_DIR`) |
+| Bibliotheksindex | `~/.local/share/fotobuch-studio/library.json` |
+| Einstellungen | `~/.config/fotobuch-studio/settings.json` |
+| Cache | `~/.cache/fotobuch-studio/` |
+| Launcher-Zustand/Log | `~/.local/state/fotobuch-studio/` |
+
+Beim ersten Start werden alte Projekte aus `projects/` im Programmordner einmalig
+in die Bibliothek übernommen. Fotos werden beim Import in den Buchordner
+**kopiert**, nicht verlinkt.
+
+Löschen ist zweistufig: Standard entfernt nur den Bibliothekseintrag, die Dateien
+bleiben. `?files=true` verschiebt den geprüften Buchordner über `gio trash` in den
+Papierkorb; es wird nie ein beliebiger Elternordner rekursiv gelöscht.
+
+## AppImage und Desktop-Start
+
+`desktop/launcher.py` ist der Einstiegspunkt des gepackten Programms:
+
+1. belegt einen freien Loopback-Port (oder `--port`),
+2. startet den FastAPI-Server im selben Prozess,
+3. wartet auf `/api/health` und öffnet den Standardbrowser,
+4. beendet sich über `POST /api/shutdown` oder SIGTERM/SIGINT.
+
+Der native Ordnerdialog nutzt `kdialog`, sonst `zenity`; ist beides nicht
+vorhanden, liefert die API 501 und die Oberfläche bietet ein manuelles Pfadfeld.
+
+`desktop/fotobuch-studio.spec` bündelt Backend, Presets, Assets,
+Flipbook-Vorlage und `frontend/dist` als PyInstaller-onedir-Bundle.
+`scripts/build_appimage.sh` baut Frontend + Bundle, erzeugt den AppDir und ruft
+`desktop/tools/appimagetool` auf. Ergebnis:
+`dist/Fotobuch-Studio-<Version>-x86_64.AppImage`.
 
 ## Preflight
 
@@ -212,7 +304,11 @@ Warnungen:
 
 ## Frontend
 
-- Projektliste + „Neues Fotobuch“ (Titel, Seitenzahl, Preset).
+- Projektliste mit Bibliothek, Pfadanzeige, „Ordner hinzufügen“, „Im Dateimanager
+  öffnen“, Entfernen aus der Bibliothek und „Ordner suchen“ bei fehlenden Büchern.
+- „Neues Fotobuch“: Titel, Preset, Seitenzahl, Standardordner oder eigener
+  Speicherort (nativer Dialog bzw. manuelle Pfadeingabe), Ordnername mit
+  ASCII-Umlautersetzung und Vorschau des Zielpfads.
 - Editor: Spread-Canvas 600 × 300 mm, Zoom, Lineale, Hilfslinien (Beschnitt, sicher, Falz).
 - Links: Spread-Navigation mit Seitenzahlen und Miniatur.
 - Unten: Foto-Tray mit Upload und Drag & Drop.
@@ -221,15 +317,16 @@ Warnungen:
 - Text: hinzufügen, verschieben, Größe/Schrift/Farbe/Ausrichtung.
 - Bild: ersetzen, Zoom/Fokus (Crop), entfernen.
 - Cover-Tab: Vorder-/Rückseite/Rückenbild, Titel, Untertitel, Rücken-Text, Rückenbreite.
-- Autosave (debounced), Undo/Redo, Export-Dialog mit Fortschritt.
+- Autosave (debounced), Undo/Redo, Export-Dialog mit Fortschritt und Auswahl
+  „Druckdateien für CEWE“ / „Flipbook (HTML5)“.
+- „Beenden“ im Editor fährt im Desktop-Betrieb den Server herunter.
 - Keine externen UI-Bibliotheken; reines CSS.
 
 ## Tests
 
-Backend:
+Backend (vom Repo-Root):
 ```
-cd backend
-../.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q backend/tests
 ```
 Frontend:
 ```

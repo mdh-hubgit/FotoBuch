@@ -12,8 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend.app.config import PROJECTS_DIR
 from backend.app.main import app
+from backend.app import settings as settings_module
+from backend.app import storage
 
 PRESET_ID = "cewe-fotobuch-xl-30x30-hardcover"
 
@@ -29,7 +30,32 @@ def _unique_title() -> str:
 
 
 @pytest.fixture()
-def client() -> TestClient:
+def tmp_env(tmp_path, monkeypatch):
+    """Isolated library + settings + tmp book dirs (never real ~/Fotobuecher)."""
+    library_file = tmp_path / "library.json"
+    storage.configure_library(library_file, legacy_dir=None)
+
+    settings_file = tmp_path / "settings.json"
+    books_dir = tmp_path / "books"
+    settings_file.write_text(
+        '{"default_parent_dir": ' + _json_str(str(books_dir)) + ', "last_parent_dir": null}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings_module, "SETTINGS_FILE", settings_file)
+
+    parents = tmp_path / "parents"
+    parents.mkdir()
+    return {"tmp_path": tmp_path, "books_dir": books_dir, "parents": parents}
+
+
+def _json_str(value: str) -> str:
+    import json
+
+    return json.dumps(value)
+
+
+@pytest.fixture()
+def client(tmp_env) -> TestClient:
     return TestClient(app)
 
 
@@ -37,8 +63,6 @@ def client() -> TestClient:
 def created_projects() -> list[str]:
     project_ids: list[str] = []
     yield project_ids
-    for project_id in project_ids:
-        shutil.rmtree(PROJECTS_DIR / project_id, ignore_errors=True)
 
 
 def _create_project(
@@ -246,6 +270,37 @@ def test_export_endpoints_work(
         assert set(archive.namelist()) == {"inside.pdf", "cover.pdf", "preflight.json"}
         assert archive.read("inside.pdf").startswith(b"%PDF-1.3")
         assert archive.read("cover.pdf").startswith(b"%PDF-1.3")
+
+
+def test_flipbook_export_endpoint(
+    client: TestClient, created_projects: list[str], monkeypatch
+) -> None:
+    from backend.app import flipbook
+
+    monkeypatch.setattr(flipbook, "PAGE_WIDTH_PX", 600)
+    project = _create_project(client, created_projects)
+    project_id = project["id"]
+
+    started = client.post(f"/api/projects/{project_id}/export?kind=flipbook")
+    assert started.status_code == 200, started.text
+    job_id = started.json()["job_id"]
+
+    job = {}
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        job = client.get(f"/api/projects/{project_id}/export/{job_id}").json()
+        if job["status"] in ("done", "error"):
+            break
+        time.sleep(0.1)
+    assert job["status"] == "done", job
+
+    download = client.get(f"/api/projects/{project_id}/export/{job_id}/download")
+    assert download.status_code == 200
+    assert download.headers["content-type"] == "application/zip"
+    assert download.headers["content-disposition"].endswith('-flipbook.zip"')
+    with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
+        names = set(archive.namelist())
+        assert {"index.html", "book.js", "pages/cover-front.webp"} <= names
 
 
 def test_export_is_blocked_by_preflight_errors(

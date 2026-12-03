@@ -2,12 +2,16 @@
 
 Run from the repository root:
 
-    .venv/bin/python scripts/seed_demo.py
+    .venv/bin/python scripts/seed_demo.py [--parent-dir DIR]
 
-The script writes into ``projects/`` and prints the new project id.
+The book is created as a self-contained folder (project.json, photos/,
+thumbnails/, exports/), registered in the central library, and its final
+path and id are printed.  Without ``--parent-dir`` the configured default
+books directory is used.
 """
 from __future__ import annotations
 
+import argparse
 import io
 import math
 import sys
@@ -70,7 +74,20 @@ def make_image(index: int, width: int, height: int) -> bytes:
 
 
 def main() -> None:
-    project = storage.create_project("Demo Sommer 2026", PRESET_ID, 26)
+    parser = argparse.ArgumentParser(description="Demo-Fotobuch anlegen")
+    parser.add_argument(
+        "--parent-dir",
+        default=None,
+        help="Zielordner für das neue Fotobuch (Standard: konfigurierter Fotobuecher-Ordner)",
+    )
+    args = parser.parse_args()
+
+    project = storage.create_project(
+        "Demo Sommer 2026",
+        PRESET_ID,
+        26,
+        parent_dir=args.parent_dir,
+    )
 
     landscape = [make_image(i, 4000, 2667) for i in range(4)]
     portrait = [make_image(i + 4, 2400, 3600) for i in range(4)]
@@ -161,7 +178,9 @@ def main() -> None:
     project.cover.text_color = "#ffffff"
 
     storage.save_project(project)
+    final_path = storage.project_dir(project.id)
     print(f"Demo-Projekt angelegt: {project.id}")
+    print(f"Pfad: {final_path}")
     print(f"Öffnen: http://127.0.0.1:5173  (Projektliste)")
 
 

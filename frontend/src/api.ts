@@ -1,6 +1,10 @@
 import type {
+  AppInfo,
+  AppSettings,
   CoverSettings,
+  DirectoryPickResult,
   ExportJob,
+  ExportKind,
   LayoutsResponse,
   PhotoAsset,
   PreflightReport,
@@ -13,11 +17,43 @@ const BASE = "/api";
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status = 0) {
+  /** Raw `detail` value from the backend, when the response contained one. */
+  detail?: unknown;
+  constructor(message: string, status = 0, detail?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
   }
+}
+
+function readableDetail(detail: unknown, fallback: string): string {
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          const record = item as Record<string, unknown>;
+          if (typeof record.message === "string" && record.message) return record.message;
+          if (typeof record.msg === "string" && record.msg) return record.msg;
+        }
+        return null;
+      })
+      .filter((item): item is string => Boolean(item));
+    if (messages.length) return messages.join(" ");
+  }
+  if (detail && typeof detail === "object") {
+    const record = detail as Record<string, unknown>;
+    if (typeof record.message === "string" && record.message) return record.message;
+    if (typeof record.detail === "string" && record.detail) return record.detail;
+    try {
+      return JSON.stringify(detail);
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -34,22 +70,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError("Backend nicht erreichbar (127.0.0.1:8000).", 0);
   }
   if (!response.ok) {
-    let detail = `${response.status} ${response.statusText}`;
+    let message = `${response.status} ${response.statusText}`;
+    let detail: unknown;
     try {
       const text = await response.text();
       if (text) {
+        let parsed: unknown;
         try {
-          const data = JSON.parse(text) as { detail?: unknown };
-          if (typeof data.detail === "string") detail = data.detail;
-          else if (data.detail) detail = JSON.stringify(data.detail);
+          parsed = JSON.parse(text) as unknown;
         } catch {
           detail = text.slice(0, 300);
         }
+        if (parsed !== undefined && parsed !== null) {
+          if (typeof parsed === "object" && "detail" in (parsed as Record<string, unknown>)) {
+            detail = (parsed as Record<string, unknown>).detail;
+          } else {
+            detail = parsed;
+          }
+        }
+        message = readableDetail(detail, message);
       }
     } catch {
       /* ignore */
     }
-    throw new ApiError(detail, response.status);
+    throw new ApiError(message, response.status, detail);
   }
   if (response.status === 204) return undefined as T;
   const contentType = response.headers.get("content-type") ?? "";
@@ -175,6 +219,8 @@ export function createProject(payload: {
   title: string;
   preset_id: string;
   page_count: number;
+  parent_dir?: string;
+  folder_name?: string;
 }): Promise<Project> {
   return request<Project>("/projects", {
     method: "POST",
@@ -183,16 +229,73 @@ export function createProject(payload: {
   });
 }
 
+export function deleteProject(id: string): Promise<void> {
+  return request<void>(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function revealProject(id: string): Promise<void> {
+  return request<void>(`/projects/${encodeURIComponent(id)}/reveal`, { method: "POST" });
+}
+
+/* -------------------------------- Library ---------------------------------- */
+
+export function importLibraryProject(path: string): Promise<ProjectSummary> {
+  return request<ProjectSummary>("/library/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+}
+
+export function relocateProject(id: string, path: string): Promise<ProjectSummary> {
+  return request<ProjectSummary>(`/library/${encodeURIComponent(id)}/relocate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+}
+
+/* -------------------------------- Settings --------------------------------- */
+
+export function getSettings(): Promise<AppSettings> {
+  return request<AppSettings>("/settings");
+}
+
+export function updateSettings(last_parent_dir: string | null): Promise<AppSettings> {
+  return request<AppSettings>("/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ last_parent_dir }),
+  });
+}
+
+export function pickDirectory(payload: {
+  start_dir?: string;
+  title?: string;
+}): Promise<DirectoryPickResult> {
+  return request<DirectoryPickResult>("/system/pick-directory", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+/* ------------------------------- Application ------------------------------- */
+
+export function getAppInfo(): Promise<AppInfo> {
+  return request<AppInfo>("/app-info");
+}
+
+export function shutdownApp(): Promise<{ ok: true }> {
+  return request<{ ok: true }>("/shutdown", { method: "POST" });
+}
+
 export function saveProject(id: string, project: Project): Promise<Project> {
   return request<Project>(`/projects/${encodeURIComponent(id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(project),
   });
-}
-
-export function deleteProject(id: string): Promise<void> {
-  return request<void>(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export function addPages(id: string, count = 4): Promise<Project> {
@@ -241,10 +344,15 @@ export function runPreflight(projectId: string): Promise<PreflightReport> {
 
 /* ---------------------------------- Export ---------------------------------- */
 
-export function startExport(projectId: string): Promise<{ job_id: string }> {
-  return request<{ job_id: string }>(`/projects/${encodeURIComponent(projectId)}/export`, {
-    method: "POST",
-  });
+export function startExport(
+  projectId: string,
+  kind: ExportKind = "print",
+): Promise<{ job_id: string }> {
+  const suffix = kind === "flipbook" ? "?kind=flipbook" : "";
+  return request<{ job_id: string }>(
+    `/projects/${encodeURIComponent(projectId)}/export${suffix}`,
+    { method: "POST" },
+  );
 }
 
 export function getExportJob(projectId: string, jobId: string): Promise<ExportJob> {

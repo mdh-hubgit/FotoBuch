@@ -6,6 +6,7 @@ export type TextFont = "sans" | "serif";
 export type TextAlign = "left" | "center" | "right";
 export type TextVAlign = "top" | "middle" | "bottom";
 export type TextWeight = "normal" | "bold";
+export type ExportKind = "print" | "flipbook";
 
 export interface ImageSlot {
   id: string;
@@ -78,6 +79,36 @@ export interface ProjectSummary {
   page_count: number;
   updated_at: string;
   cover_thumb_url: string | null;
+  /** Absolute path of the book folder, if the library knows it. */
+  path: string | null;
+  /** Parent folder of the book folder, if known. */
+  location: string | null;
+  /** True when the book folder is no longer available on disk. */
+  missing: boolean;
+}
+
+export interface AppSettings {
+  default_parent_dir: string;
+  last_parent_dir: string | null;
+}
+
+export interface AppInfo {
+  desktop: boolean;
+  version: string;
+  books_dir: string;
+}
+
+export interface DirectoryPickResult {
+  path: string | null;
+  cancelled: boolean;
+}
+
+export interface LibraryImportRequest {
+  path: string;
+}
+
+export interface LibraryRelocateRequest {
+  path: string;
 }
 
 export interface PhotoAsset {

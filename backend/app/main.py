@@ -6,9 +6,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .api import router
-from .config import FRONTEND_DIST
+from .config import APP_VERSION, FRONTEND_DIST, IS_DESKTOP
 
-app = FastAPI(title="Fotobuch Studio", version="1.0.0")
+app = FastAPI(title="Fotobuch Studio", version=APP_VERSION)
+app.state.shutdown_callback = None
+app.state.desktop = IS_DESKTOP
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Plain health endpoint used by the desktop launcher and probes."""
+    return {"status": "ok", "service": "fotobuch-studio"}
+
 
 app.add_middleware(
     CORSMiddleware,

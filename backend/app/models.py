@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from .config import DEFAULT_BOOKS_DIR
+
 Rect = tuple[float, float, float, float]
 
 
@@ -124,12 +126,49 @@ class ProjectSummary(BaseModel):
     page_count: int
     updated_at: datetime
     cover_thumb_url: str | None = None
+    path: str | None = None
+    location: str | None = None
+    missing: bool = False
 
 
 class ProjectCreate(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     preset_id: str
     page_count: int | None = None
+    parent_dir: str | None = None
+    folder_name: str | None = None
+
+
+class AppSettings(BaseModel):
+    default_parent_dir: str = str(DEFAULT_BOOKS_DIR)
+    last_parent_dir: str | None = None
+
+
+class LibraryEntry(BaseModel):
+    id: str
+    path: str
+    title: str
+    preset_id: str
+    page_count: int
+    updated_at: datetime
+    registered_at: datetime
+
+
+class PickDirectoryRequest(BaseModel):
+    start_dir: str | None = None
+    title: str = "Ordner waehlen"
+
+
+class LibraryImportRequest(BaseModel):
+    path: str
+
+
+class RelocateRequest(BaseModel):
+    path: str
+
+
+class SettingsUpdate(BaseModel):
+    last_parent_dir: str | None = None
 
 
 class PageAdd(BaseModel):

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fotobuch Studio
+Comment=Lokale Fotobuch-Gestaltung fuer CEWE
+Exec=fotobuch-studio
+Icon=fotobuch-studio
+Terminal=false
+Categories=Graphics;
+Keywords=Fotobuch;Foto;CEWE;Album;
+StartupWMClass=Fotobuch Studio

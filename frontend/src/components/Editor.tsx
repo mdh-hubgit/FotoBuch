@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addPages,
   ApiError,
+  getAppInfo,
   getLayouts,
   getPresets,
   getProject,
@@ -9,9 +10,11 @@ import {
   previewUrl,
   runPreflight,
   saveProject,
+  shutdownApp,
   uploadPhoto,
 } from "../api";
 import type {
+  AppInfo,
   Cover,
   ImageSlot,
   InspectorTab,
@@ -115,6 +118,10 @@ export default function Editor({ projectId, onBack }: Props) {
   const [baseScale, setBaseScale] = useState(0.5);
   const [toast, setToast] = useState<string | null>(null);
   const [addingPages, setAddingPages] = useState(false);
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [quitting, setQuitting] = useState(false);
+  const [quitError, setQuitError] = useState<string | null>(null);
+  const [quitOverlay, setQuitOverlay] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const latestRef = useRef<Project | null>(null);
@@ -182,6 +189,22 @@ export default function Editor({ projectId, onBack }: Props) {
       cancelled = true;
     };
   }, [projectId, reloadToken]);
+
+  /* -------------------------------- App info -------------------------------- */
+
+  useEffect(() => {
+    let cancelled = false;
+    getAppInfo()
+      .then((info) => {
+        if (!cancelled) setAppInfo(info);
+      })
+      .catch(() => {
+        /* Desktop detection is optional; the editor works without it. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   /* -------------------------------- Autosave -------------------------------- */
 
@@ -314,6 +337,45 @@ export default function Editor({ projectId, onBack }: Props) {
       }
     }
     onBack();
+  };
+
+  const handleQuit = async () => {
+    if (quitting) return;
+    setQuitting(true);
+    setQuitError(null);
+
+    // Flush a pending autosave before the server goes away.  A failed save
+    // must not silently discard the last edits.
+    const current = latestRef.current;
+    if (current) {
+      const revision = ++saveRevRef.current;
+      setSaveStatus("saving");
+      try {
+        await saveProject(current.id, current);
+        if (saveRevRef.current === revision) setSaveStatus("saved");
+      } catch (err) {
+        setSaveStatus("error");
+        setSaveError(err instanceof Error ? err.message : "Speichern fehlgeschlagen.");
+        setQuitError(
+          "Das Projekt konnte vor dem Beenden nicht gespeichert werden. Die App bleibt geöffnet.",
+        );
+        setQuitting(false);
+        return;
+      }
+    }
+
+    try {
+      await shutdownApp();
+      setQuitOverlay(true);
+    } catch (err) {
+      setQuitError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Fotobuch Studio konnte nicht beendet werden.",
+      );
+    } finally {
+      setQuitting(false);
+    }
   };
 
   /* -------------------------------- Handlers -------------------------------- */
@@ -546,6 +608,18 @@ export default function Editor({ projectId, onBack }: Props) {
 
   /* -------------------------------- Render ---------------------------------- */
 
+  if (quitOverlay) {
+    return (
+      <div className="quit-overlay" role="status" aria-live="polite">
+        <div className="quit-overlay-card">
+          <div className="quit-overlay-mark">FS</div>
+          <h2>Fotobuch Studio wurde beendet.</h2>
+          <p>Du kannst dieses Fenster schließen.</p>
+        </div>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="editor-loading">
@@ -637,9 +711,24 @@ export default function Editor({ projectId, onBack }: Props) {
           <button className="btn primary" onClick={() => setExportOpen(true)}>
             Exportieren
           </button>
+          {appInfo?.desktop && (
+            <button
+              className="btn ghost quit-btn"
+              onClick={() => void handleQuit()}
+              disabled={quitting}
+              title="Fotobuch Studio beenden"
+            >
+              {quitting ? "Beendet…" : "Beenden"}
+            </button>
+          )}
         </div>
       </header>
 
+      {quitError && (
+        <div className="banner error compact global-banner">
+          {quitError}
+        </div>
+      )}
       {loadWarning && <div className="banner warning compact global-banner">{loadWarning}</div>}
       {saveStatus === "error" && saveError && (
         <div className="banner error compact global-banner">

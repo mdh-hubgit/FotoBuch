@@ -8,15 +8,17 @@ import zipfile
 from pathlib import Path
 from uuid import uuid4
 
-from . import cover, preflight, presets, render, storage
+from . import cover, flipbook, preflight, presets, render, storage
 from .models import ExportJobStatus
 
 _LOCK = threading.Lock()
 _JOBS: dict[str, ExportJobStatus] = {}
 _ZIPS: dict[str, Path] = {}
 _TMPDIRS: dict[str, Path] = {}
+_KINDS: dict[str, str] = {}
 
 ZIP_CONTENTS = ["inside.pdf", "cover.pdf", "preflight.json"]
+FLIPBOOK_CONTENTS = ["index.html", "book.js", "pages/", "LIESMICH.txt"]
 
 
 def _set(job_id: str, **fields) -> None:
@@ -39,9 +41,33 @@ def start_export(project_id: str) -> str:
     with _LOCK:
         _JOBS[job_id] = ExportJobStatus(id=job_id, status="queued", progress=0.0,
                                         message="Wartend…", error=None, files=[])
+        _KINDS[job_id] = "print"
     thread = threading.Thread(target=_run, args=(job_id, project_id), daemon=True)
     thread.start()
     return job_id
+
+
+def start_flipbook_export(project_id: str) -> str:
+    """Start a digital flipbook export.  No print preflight gate: the HTML
+    edition is a preview and may intentionally contain unfinished pages."""
+    project = storage.load_project(project_id)
+    presets.get_preset(project.preset_id)  # unknown preset -> KeyError
+
+    job_id = uuid4().hex
+    with _LOCK:
+        _JOBS[job_id] = ExportJobStatus(id=job_id, status="queued", progress=0.0,
+                                        message="Wartend…", error=None, files=[])
+        _KINDS[job_id] = "flipbook"
+    thread = threading.Thread(target=_run_flipbook, args=(job_id, project_id), daemon=True)
+    thread.start()
+    return job_id
+
+
+def job_kind(job_id: str) -> str:
+    with _LOCK:
+        if job_id not in _JOBS:
+            raise KeyError(job_id)
+        return _KINDS.get(job_id, "print")
 
 
 def get_job(job_id: str) -> ExportJobStatus:
@@ -118,3 +144,38 @@ def _run(job_id: str, project_id: str) -> None:
     except Exception as exc:  # noqa: BLE001 - report any failure into status
         _set(job_id, status="error", error=f"{type(exc).__name__}: {exc}",
              message="Export fehlgeschlagen.")
+
+
+def _run_flipbook(job_id: str, project_id: str) -> None:
+    tmpdir: Path | None = None
+    try:
+        _set(job_id, status="running", progress=0.01, message="Flipbook wird vorbereitet…")
+
+        project = storage.load_project(project_id)
+        preset = presets.get_preset(project.preset_id)
+
+        tmpdir = Path(tempfile.mkdtemp(prefix=f"fotobuch-flipbook-{project_id}-"))
+        with _LOCK:
+            _TMPDIRS[job_id] = tmpdir
+        zip_path = tmpdir / f"fotobuch-{project_id}-flipbook.zip"
+
+        def on_progress(frac: float, message: str | None = None) -> None:
+            try:
+                value = max(0.01, min(0.99, float(frac)))
+            except (TypeError, ValueError):
+                value = 0.01
+            _set(job_id, progress=value, message=message or "Flipbook rendern…")
+
+        flipbook.build_flipbook_zip(
+            project, preset, zip_path, progress_cb=on_progress
+        )
+
+        with _LOCK:
+            _ZIPS[job_id] = zip_path
+        _set(
+            job_id, status="done", progress=1.0, message="Fertig.", error=None,
+            files=list(FLIPBOOK_CONTENTS),
+        )
+    except Exception as exc:  # noqa: BLE001 - report any failure into status
+        _set(job_id, status="error", error=f"{type(exc).__name__}: {exc}",
+             message="Flipbook-Export fehlgeschlagen.")
