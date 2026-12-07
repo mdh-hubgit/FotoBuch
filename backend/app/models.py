@@ -175,6 +175,16 @@ class PageAdd(BaseModel):
     count: int = 4
 
 
+class PageInsert(BaseModel):
+    count: int = 4
+    after_spread: int = Field(ge=0)
+
+
+class PageDelete(BaseModel):
+    count: int = 4
+    start_spread: int = Field(ge=0)
+
+
 class PhotoAsset(BaseModel):
     id: str
     filename: str

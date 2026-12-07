@@ -223,6 +223,53 @@ def test_add_pages(client: TestClient, created_projects: list[str]) -> None:
     assert invalid.status_code == 400
 
 
+def test_insert_and_delete_pages(
+    client: TestClient, created_projects: list[str]
+) -> None:
+    project = _create_project(client, created_projects)
+    project_id = project["id"]
+    spread_count = len(project["spreads"])
+
+    response = client.post(
+        f"/api/projects/{project_id}/pages/insert",
+        json={"count": 4, "after_spread": 2},
+    )
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["page_count"] == 30
+    assert len(updated["spreads"]) == spread_count + 2
+    assert [s["id"] for s in updated["spreads"]] == [
+        f"s{index:03d}" for index in range(len(updated["spreads"]))
+    ]
+
+    invalid = client.post(
+        f"/api/projects/{project_id}/pages/insert",
+        json={"count": 4, "after_spread": 99},
+    )
+    assert invalid.status_code == 400
+
+    deleted = client.post(
+        f"/api/projects/{project_id}/pages/delete",
+        json={"count": 4, "start_spread": 3},
+    )
+    assert deleted.status_code == 200, deleted.text
+    restored = deleted.json()
+    assert restored["page_count"] == 26
+    assert len(restored["spreads"]) == spread_count
+
+    too_small = client.post(
+        f"/api/projects/{project_id}/pages/delete",
+        json={"count": 4, "start_spread": 1},
+    )
+    assert too_small.status_code == 400
+
+    bad_step = client.post(
+        f"/api/projects/{project_id}/pages/delete",
+        json={"count": 2, "start_spread": 1},
+    )
+    assert bad_step.status_code == 400
+
+
 def test_preview_renders_png(
     client: TestClient, created_projects: list[str]
 ) -> None:

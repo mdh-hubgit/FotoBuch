@@ -269,6 +269,109 @@ def isolated_projects(tmp_path, monkeypatch):
     return tmp_path
 
 
+def test_insert_pages_after_middle_spread(isolated_projects):
+    project = storage.create_project("Einfügen", PRESET_ID, 26)
+    anchor = project.spreads[3]  # pages 6–7
+    anchor.slots[0].photo_id = "anchor-photo"
+    old_tail = project.spreads[4]  # pages 8–9
+    old_tail.slots[0].photo_id = "tail-photo"
+    old_tail_id = old_tail.id
+
+    updated = storage.insert_pages(project, 3)
+
+    assert updated.page_count == 30
+    assert len(updated.spreads) == 16
+    assert layouts.page_numbers(updated.spreads) == list(range(1, 31))
+    assert (updated.spreads[0].left_page, updated.spreads[0].right_page) == (None, 1)
+    assert (updated.spreads[-1].left_page, updated.spreads[-1].right_page) == (30, None)
+
+    # anchor keeps its content and page numbers
+    assert (updated.spreads[3].left_page, updated.spreads[3].right_page) == (6, 7)
+    assert updated.spreads[3].slots[0].photo_id == "anchor-photo"
+
+    # two fresh spreads fill pages 8–11
+    for index, pages in ((4, (8, 9)), (5, (10, 11))):
+        spread = updated.spreads[index]
+        assert (spread.left_page, spread.right_page) == pages
+        assert all(slot.photo_id is None for slot in spread.slots)
+        assert spread.page_layouts.left == spread.page_layouts.right == "single"
+
+    # the old tail moved down by four pages and kept its photo
+    assert (updated.spreads[6].left_page, updated.spreads[6].right_page) == (12, 13)
+    assert updated.spreads[6].slots[0].photo_id == "tail-photo"
+    assert updated.spreads[6].id != old_tail_id
+
+    ids = [spread.id for spread in updated.spreads]
+    assert len(ids) == len(set(ids))
+
+
+def test_insert_pages_after_first_spread(isolated_projects):
+    project = storage.create_project("Anfang", PRESET_ID, 26)
+    updated = storage.insert_pages(project, 0)
+
+    assert updated.page_count == 30
+    assert layouts.page_numbers(updated.spreads) == list(range(1, 31))
+    assert (updated.spreads[0].left_page, updated.spreads[0].right_page) == (None, 1)
+    assert (updated.spreads[1].left_page, updated.spreads[1].right_page) == (2, 3)
+    assert (updated.spreads[2].left_page, updated.spreads[2].right_page) == (4, 5)
+    assert (updated.spreads[3].left_page, updated.spreads[3].right_page) == (6, 7)
+
+
+def test_delete_pages_at_end_keeps_last_page(isolated_projects):
+    project = storage.create_project("Ende", PRESET_ID, 30)
+    updated = storage.delete_pages(project, len(project.spreads) - 3)
+
+    assert updated.page_count == 26
+    assert layouts.page_numbers(updated.spreads) == list(range(1, 27))
+    assert (updated.spreads[-1].left_page, updated.spreads[-1].right_page) == (26, None)
+
+
+def test_insert_pages_at_end_uses_append_rules(isolated_projects):
+    project = storage.create_project("Anhängen", PRESET_ID, 26)
+    updated = storage.insert_pages(project, len(project.spreads) - 1)
+
+    assert updated.page_count == 30
+    assert layouts.page_numbers(updated.spreads) == list(range(1, 31))
+    assert (updated.spreads[-3].left_page, updated.spreads[-3].right_page) == (26, 27)
+    assert (updated.spreads[-2].left_page, updated.spreads[-2].right_page) == (28, 29)
+    assert (updated.spreads[-1].left_page, updated.spreads[-1].right_page) == (30, None)
+
+
+def test_delete_pages_renumbers_and_keeps_following_content(isolated_projects):
+    project = storage.create_project("Löschen", PRESET_ID, 30)
+    following = project.spreads[3]  # pages 6–7
+    following.slots[0].photo_id = "keep-photo"
+
+    updated = storage.delete_pages(project, 1)
+
+    assert updated.page_count == 26
+    assert len(updated.spreads) == 14
+    assert layouts.page_numbers(updated.spreads) == list(range(1, 27))
+    assert (updated.spreads[0].left_page, updated.spreads[0].right_page) == (None, 1)
+    assert (updated.spreads[1].left_page, updated.spreads[1].right_page) == (2, 3)
+    assert updated.spreads[1].slots[0].photo_id == "keep-photo"
+    assert (updated.spreads[-1].left_page, updated.spreads[-1].right_page) == (26, None)
+
+
+def test_page_structure_edits_reject_invalid_requests(isolated_projects):
+    project = storage.create_project("Grenzen", PRESET_ID, 26)
+
+    with pytest.raises(ValueError):
+        storage.insert_pages(project, 0, 2)
+    with pytest.raises(ValueError):
+        storage.insert_pages(project, 99)
+    with pytest.raises(ValueError):
+        storage.delete_pages(project, 1)  # would drop below 26 pages
+    with pytest.raises(ValueError):
+        storage.delete_pages(project, 0)
+
+    larger = storage.add_pages(project, 4)
+    with pytest.raises(ValueError):
+        storage.delete_pages(larger, 0)
+    with pytest.raises(ValueError):
+        storage.delete_pages(larger, len(larger.spreads) - 2)  # includes the last page
+
+
 def test_project_lifecycle(isolated_projects):
     project = storage.create_project("Sommer 2026", PRESET_ID, 26)
     assert project.id.startswith("sommer-2026-")

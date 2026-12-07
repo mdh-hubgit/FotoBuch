@@ -22,12 +22,12 @@ Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
 
 ## AppImage (empfohlen)
 
-`dist/Fotobuch-Studio-1.0.1-x86_64.AppImage` doppelklicken. Die App startet einen
+`dist/Fotobuch-Studio-1.0.2-x86_64.AppImage` doppelklicken. Die App startet einen
 lokalen Server auf einem freien Loopback-Port und öffnet den Standardbrowser.
 Es wird kein System-Python und kein Terminal benötigt.
 
 - Linux x86_64 mit FUSE 2. Falls FUSE fehlt:
-  `./Fotobuch-Studio-1.0.1-x86_64.AppImage --appimage-extract-and-run`
+  `./Fotobuch-Studio-1.0.2-x86_64.AppImage --appimage-extract-and-run`
 - Browser: Firefox, Chromium oder Chrome.
 - Der native Ordnerdialog nutzt `kdialog` oder `zenity`; fehlen beide, kann der
   Pfad im Dialog manuell eingegeben werden.
@@ -77,6 +77,8 @@ Für den Produktionsbetrieb `cd frontend && pnpm build`; FastAPI liefert dann
    Urlaubsfotos). Fotos werden in den Buchordner kopiert.
 2. Fotos über die Ablage unten importieren (JPG, PNG, WEBP, TIFF, BMP).
 3. Spread wählen, Layout anwenden, Fotos per Drag & Drop zuweisen.
+   Seiten lassen sich in der Seitenleiste bzw. im Reiter **Seite** in 4er-Blöcken
+   einfügen und löschen; die erste und die letzte Seite bleiben erhalten.
 4. Bildausschnitt im Reiter **Bild** justieren, Texte im Reiter **Text** platzieren.
 5. **Prüfung** ausführen; Fehler beheben, Warnungen bewerten. Fehler blockieren
    den Druck-Export.

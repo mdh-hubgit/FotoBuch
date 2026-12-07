@@ -34,6 +34,11 @@ interface Props {
   selectedText: TextElement | null;
   onApplyPageLayout: (side: "left" | "right", layoutId: string) => void;
   onApplySpreadLayout: (layoutId: "none" | "hero" | "background") => void;
+  onInsertPages: () => void;
+  onDeletePages: () => void;
+  pageBusy: "add" | "insert" | "delete" | null;
+  canInsertPages: boolean;
+  canDeletePages: boolean;
   onUpdateSlot: (slotId: string, patch: Partial<ImageSlot>, record?: boolean) => void;
   onAssignPhoto: (slotId: string, photoId: string | null) => void;
   onAddText: () => void;
@@ -107,6 +112,11 @@ export default function Inspector(props: Props) {
     selectedText,
     onApplyPageLayout,
     onApplySpreadLayout,
+    onInsertPages,
+    onDeletePages,
+    pageBusy,
+    canInsertPages,
+    canDeletePages,
     onUpdateSlot,
     onAssignPhoto,
     onAddText,
@@ -577,6 +587,31 @@ export default function Inspector(props: Props) {
               >
                 Auf rechts anwenden
               </button>
+            </div>
+            <div className="page-manage">
+              <h4>Seiten verwalten</h4>
+              <p className="hint">
+                Seiten können nur in 4er-Blöcken geändert werden, damit die CEWE-Seitenzahl
+                gültig bleibt. Eingefügt wird nach der aktuellen Doppelseite; gelöscht werden
+                die aktuelle und die folgende Doppelseite. Die erste und die letzte Seite
+                bleiben immer erhalten.
+              </p>
+              <div className="button-row">
+                <button
+                  className="btn small"
+                  onClick={onInsertPages}
+                  disabled={pageBusy !== null || !canInsertPages}
+                >
+                  {pageBusy === "insert" ? "Fügt ein…" : "4 Seiten danach einfügen"}
+                </button>
+                <button
+                  className="btn small danger"
+                  onClick={onDeletePages}
+                  disabled={pageBusy !== null || !canDeletePages}
+                >
+                  {pageBusy === "delete" ? "Löscht…" : "4 Seiten löschen"}
+                </button>
+              </div>
             </div>
             <p className="hint">
               Seitenhintergründe sind im MVP über das Spread-Layout „Foto als Hintergrund“ umgesetzt.

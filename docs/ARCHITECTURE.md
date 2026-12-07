@@ -32,6 +32,9 @@ kopiert oder verschoben werden.
 - **Seite 1 ist rechts (Recto)**, die letzte Seite ist links. Der erste Spread hat `left_page = null`,
   der letzte `right_page = null`. Mittlere Spreads haben beide Seiten.
 - Seitenzahl N: CEWE 30×30 XL, `26 <= N <= 202`, `N % 4 == 2` (26, 30, 34, …).
+- Seitenverwaltung: Einfügen und Löschen erfolgen in **4er-Blöcken** (zwei Spreads), damit
+  Raster und Seitenzahl gültig bleiben. Eingefügt wird nach einem Spread; gelöscht werden
+  nur komplette mittlere Spreads. Seite 1 und die letzte Seite bleiben immer erhalten.
 
 ## Datenmodell (JSON, Pydantic)
 
@@ -197,7 +200,9 @@ Basis: `/api`.
 | POST | `/projects/{pid}/export?kind=print\|flipbook` | Export-Job starten → `{job_id}` |
 | GET | `/projects/{pid}/export/{job_id}` | Job-Status inkl. `kind` |
 | GET | `/projects/{pid}/export/{job_id}/download` | ZIP (`…-export.zip` bzw. `…-flipbook.zip`) |
-| POST | `/projects/{pid}/pages` | `{count: 4}` Seiten hinzufügen (CEWE-Schritt) |
+| POST | `/projects/{pid}/pages` | `{count: 4}` Seiten am Ende hinzufügen (CEWE-Schritt) |
+| POST | `/projects/{pid}/pages/insert` | `{count: 4, after_spread}` 4 Seiten nach einem Spread einfügen |
+| POST | `/projects/{pid}/pages/delete` | `{count: 4, start_spread}` 4 Seiten ab einem mittleren Spread löschen |
 
 Projektliste: `{id, title, preset_id, page_count, updated_at, cover_thumb_url, path, location, missing}`.
 `missing=true` heißt: Der Buchordner oder `project.json` wurde am erwarteten Pfad

@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 IS_DESKTOP = os.environ.get("FOTOBOOK_DESKTOP") == "1"
 
 # In a PyInstaller bundle ``_MEIPASS`` contains the data files while the

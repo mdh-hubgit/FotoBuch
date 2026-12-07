@@ -306,6 +306,22 @@ export function addPages(id: string, count = 4): Promise<Project> {
   });
 }
 
+export function insertPages(id: string, afterSpread: number, count = 4): Promise<Project> {
+  return request<Project>(`/projects/${encodeURIComponent(id)}/pages/insert`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ after_spread: afterSpread, count }),
+  });
+}
+
+export function deletePages(id: string, startSpread: number, count = 4): Promise<Project> {
+  return request<Project>(`/projects/${encodeURIComponent(id)}/pages/delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ start_spread: startSpread, count }),
+  });
+}
+
 /* ---------------------------------- Photos ---------------------------------- */
 
 export async function listPhotos(projectId: string): Promise<PhotoAsset[]> {

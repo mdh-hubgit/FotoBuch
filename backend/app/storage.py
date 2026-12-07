@@ -28,7 +28,7 @@ from . import settings
 from .config import DEFAULT_BOOKS_DIR, LEGACY_PROJECTS_DIR, LIBRARY_FILE, RESOURCE_ROOT, external_env
 from .layouts import default_spreads, make_spread, page_slots
 from .library import Library
-from .models import PhotoAsset, Project, ProjectSummary, utcnow
+from .models import PhotoAsset, Project, ProjectSummary, Spread, utcnow
 from .presets import get_preset, validate_page_count
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,80}$")
@@ -582,6 +582,102 @@ def add_pages(project: Project, count: int) -> Project:
         project.spreads.append(make_spread(len(project.spreads), page + 4, None))
         page += 4
 
+    project.page_count = new_count
+    return save_project(project)
+
+
+def _renumber_spread_ids(spreads: list[Spread]) -> None:
+    """Keep spread ids stable-looking after structural edits."""
+    for index, spread in enumerate(spreads):
+        spread.id = f"s{index:03d}"
+
+
+def insert_pages(project: Project, after_spread: int, count: int = 4) -> Project:
+    """Insert blank pages after a spread, keeping CEWE's 4-page grid.
+
+    ``after_spread`` is a spread index. Inserting after the last spread is the
+    same as appending at the end of the book. New pages are full spreads and
+    start with the single-photo layout; all following page numbers shift by
+    ``count``.
+    """
+    if count <= 0 or count % 4 != 0:
+        raise ValueError("CEWE-Seiten können nur in 4er-Schritten eingefügt werden.")
+    spreads = project.spreads
+    if not spreads or after_spread < 0 or after_spread >= len(spreads):
+        raise ValueError("Ungültige Einfügeposition.")
+
+    # Appending after the final single-left page has its own re-pairing rule.
+    if after_spread == len(spreads) - 1:
+        return add_pages(project, count)
+
+    preset = get_preset(project.preset_id)
+    new_count = project.page_count + count
+    error = validate_page_count(preset, new_count)
+    if error:
+        raise ValueError(error)
+
+    anchor = spreads[after_spread]
+    if anchor.right_page is None:
+        raise ValueError("Nach dieser Doppelseite kann nicht eingefügt werden.")
+
+    first_new_page = anchor.right_page + 1
+    tail = spreads[after_spread + 1:]
+    for spread in tail:
+        if spread.left_page is not None:
+            spread.left_page += count
+        if spread.right_page is not None:
+            spread.right_page += count
+
+    added: list[Spread] = []
+    for block in range(count // 4):
+        start = first_new_page + block * 4
+        added.append(make_spread(0, start, start + 1))
+        added.append(make_spread(0, start + 2, start + 3))
+
+    spreads[after_spread + 1:] = added + tail
+    _renumber_spread_ids(spreads)
+    project.page_count = new_count
+    return save_project(project)
+
+
+def delete_pages(project: Project, start_spread: int, count: int = 4) -> Project:
+    """Delete whole spreads (4 pages by default) between first and last page.
+
+    Only complete spreads can be removed: page 1 (first spread) and the final
+    left page (last spread) stay in place. Remaining page numbers shift down by
+    ``count``.
+    """
+    if count <= 0 or count % 4 != 0:
+        raise ValueError("CEWE-Seiten können nur in 4er-Schritten gelöscht werden.")
+    spreads = project.spreads
+    end = start_spread + (count // 4) * 2
+    if start_spread < 1 or end > len(spreads) - 1:
+        raise ValueError(
+            "Es können nur komplette Doppelseiten zwischen der ersten und letzten Seite gelöscht werden."
+        )
+
+    removed = spreads[start_spread:end]
+    if len(removed) != (count // 4) * 2 or any(
+        spread.left_page is None or spread.right_page is None for spread in removed
+    ):
+        raise ValueError(
+            "Es können nur komplette Doppelseiten zwischen der ersten und letzten Seite gelöscht werden."
+        )
+
+    preset = get_preset(project.preset_id)
+    new_count = project.page_count - count
+    error = validate_page_count(preset, new_count)
+    if error:
+        raise ValueError(error)
+
+    del spreads[start_spread:end]
+    for spread in spreads[start_spread:]:
+        if spread.left_page is not None:
+            spread.left_page -= count
+        if spread.right_page is not None:
+            spread.right_page -= count
+
+    _renumber_spread_ids(spreads)
     project.page_count = new_count
     return save_project(project)
 

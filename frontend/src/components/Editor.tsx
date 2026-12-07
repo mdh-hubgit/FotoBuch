@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addPages,
   ApiError,
+  deletePages,
   getAppInfo,
   getLayouts,
   getPresets,
   getProject,
+  insertPages,
   listPhotos,
   previewUrl,
   runPreflight,
@@ -147,7 +149,7 @@ export default function Editor({ projectId, onBack }: Props) {
   const [zoom, setZoom] = useState(1);
   const [baseScale, setBaseScale] = useState(0.5);
   const [toast, setToast] = useState<string | null>(null);
-  const [addingPages, setAddingPages] = useState(false);
+  const [pageBusy, setPageBusy] = useState<"add" | "insert" | "delete" | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [quitting, setQuitting] = useState(false);
   const [quitError, setQuitError] = useState<string | null>(null);
@@ -558,25 +560,66 @@ export default function Editor({ projectId, onBack }: Props) {
 
   /* -------------------------------- Pages ---------------------------------- */
 
-  const handleAddPages = async () => {
-    if (!project) return;
-    setAddingPages(true);
+  const runPageOperation = async (
+    kind: "add" | "insert" | "delete",
+    action: (id: string) => Promise<Project>,
+    successMessage: string,
+  ) => {
+    const before = latestRef.current;
+    if (!before || pageBusy) return;
+    setPageBusy(kind);
     try {
-      const updated = await addPages(project.id, 4);
-      let full = updated;
-      if (!full || !full.id || !Array.isArray(full.spreads) || full.spreads.length === 0) {
-        full = await getProject(project.id);
+      let updated = await action(before.id);
+      if (!updated || !updated.id || !Array.isArray(updated.spreads) || updated.spreads.length === 0) {
+        updated = await getProject(before.id);
       }
-      latestRef.current = full;
+      setPast((items) => [...items, clone(before)].slice(-50));
+      setFuture([]);
+      latestRef.current = updated;
       skipSaveRef.current = true;
-      setProject(full);
+      setProject(updated);
       setSaveStatus("saved");
-      notify("4 Seiten hinzugefügt.");
+      notify(successMessage);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Seiten konnten nicht hinzugefügt werden.");
+      notify(err instanceof Error ? err.message : "Seiten konnten nicht geändert werden.");
     } finally {
-      setAddingPages(false);
+      setPageBusy(null);
     }
+  };
+
+  const handleAddPages = () => {
+    void runPageOperation("add", (id) => addPages(id, 4), "4 Seiten hinzugefügt.");
+  };
+
+  const handleInsertPages = () => {
+    const current = latestRef.current;
+    if (!current) return;
+    const anchor = current.spreads[spreadIndex];
+    if (!anchor) return;
+    const isAppend = spreadIndex === current.spreads.length - 1;
+    const message = isAppend
+      ? "4 Seiten am Ende hinzugefügt."
+      : `4 Seiten nach Seite ${spreadLabel(anchor)} eingefügt.`;
+    void runPageOperation("insert", (id) => insertPages(id, spreadIndex, 4), message);
+  };
+
+  const handleDeletePages = () => {
+    const current = latestRef.current;
+    if (!current) return;
+    const target = current.spreads[spreadIndex];
+    if (!target || target.left_page === null || target.right_page === null) return;
+    const lastPage = target.left_page + 3;
+    const confirmed = window.confirm(
+      `Die Doppelseiten mit den Seiten ${target.left_page}–${lastPage} wirklich löschen?\n\n` +
+        "Alle Fotos, Texte und Layouts auf diesen Seiten werden entfernt. " +
+        "Die Fotos bleiben in der Fotoleiste erhalten.",
+    );
+    if (!confirmed) return;
+    void runPageOperation(
+      "delete",
+      (id) => deletePages(id, spreadIndex, 4),
+      `Seiten ${target.left_page}–${lastPage} gelöscht.`,
+    );
   };
 
   /* ------------------------------- Preflight -------------------------------- */
@@ -690,6 +733,13 @@ export default function Editor({ projectId, onBack }: Props) {
 
   const scale = baseScale * zoom;
   const spreadPages = currentSpread;
+  const canInsertPages = project.page_count + 4 <= (preset?.max_pages ?? 202);
+  const canDeletePages =
+    spreadIndex >= 1 &&
+    spreadIndex <= project.spreads.length - 3 &&
+    project.page_count - 4 >= (preset?.min_pages ?? 26) &&
+    spreadPages.left_page !== null &&
+    spreadPages.right_page !== null;
 
   return (
     <div className="editor">
@@ -801,12 +851,31 @@ export default function Editor({ projectId, onBack }: Props) {
               </button>
             ))}
           </div>
+          <div className="page-actions">
+            <span className="page-actions-title">Ausgewählt: {spreadLabel(spreadPages)}</span>
+            <button
+              className="btn small"
+              onClick={handleInsertPages}
+              disabled={pageBusy !== null || !canInsertPages}
+              title="4 Seiten nach dieser Doppelseite einfügen"
+            >
+              {pageBusy === "insert" ? "Fügt ein…" : "4 Seiten danach einfügen"}
+            </button>
+            <button
+              className="btn small danger"
+              onClick={handleDeletePages}
+              disabled={pageBusy !== null || !canDeletePages}
+              title="Diese und die folgende Doppelseite löschen (4 Seiten)"
+            >
+              {pageBusy === "delete" ? "Löscht…" : "4 Seiten löschen"}
+            </button>
+          </div>
           <button
             className="btn add-pages-btn"
-            onClick={() => void handleAddPages()}
-            disabled={addingPages}
+            onClick={handleAddPages}
+            disabled={pageBusy !== null || !canInsertPages}
           >
-            {addingPages ? "Fügt hinzu…" : "+4 Seiten"}
+            {pageBusy === "add" ? "Fügt hinzu…" : "+4 Seiten am Ende"}
           </button>
         </aside>
 
@@ -872,6 +941,11 @@ export default function Editor({ projectId, onBack }: Props) {
           selectedText={selectionText}
           onApplyPageLayout={handleApplyPageLayout}
           onApplySpreadLayout={handleApplySpreadLayout}
+          onInsertPages={handleInsertPages}
+          onDeletePages={handleDeletePages}
+          pageBusy={pageBusy}
+          canInsertPages={canInsertPages}
+          canDeletePages={canDeletePages}
           onUpdateSlot={handleUpdateSlot}
           onAssignPhoto={handleAssignPhoto}
           onAddText={handleAddText}

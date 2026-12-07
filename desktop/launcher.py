@@ -31,7 +31,7 @@ import webbrowser
 from pathlib import Path
 
 APP_NAME = "Fotobuch Studio"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:

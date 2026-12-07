@@ -15,6 +15,8 @@ from .models import (
     AppSettings,
     LibraryImportRequest,
     PageAdd,
+    PageDelete,
+    PageInsert,
     PhotoAsset,
     PickDirectoryRequest,
     Project,
@@ -424,5 +426,23 @@ def add_pages(project_id: str, payload: PageAdd) -> Project:
     project = _load_project(project_id)
     try:
         return storage.add_pages(project, payload.count)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/projects/{project_id}/pages/insert", response_model=Project)
+def insert_pages(project_id: str, payload: PageInsert) -> Project:
+    project = _load_project(project_id)
+    try:
+        return storage.insert_pages(project, payload.after_spread, payload.count)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/projects/{project_id}/pages/delete", response_model=Project)
+def delete_pages(project_id: str, payload: PageDelete) -> Project:
+    project = _load_project(project_id)
+    try:
+        return storage.delete_pages(project, payload.start_spread, payload.count)
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
