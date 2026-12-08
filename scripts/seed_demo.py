@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app import images, layouts, presets, storage  # noqa: E402
 from app.models import TextElement  # noqa: E402
 
-PRESET_ID = "cewe-fotobuch-20x20-hardcover"
+PRESET_ID = "cewe-fotobuch-21x21-hardcover"
 
 PALETTES = [
     ((28, 78, 120), (250, 190, 90)),
@@ -128,7 +128,7 @@ def main() -> None:
         slot.photo_id = photo_id
     spreads[4].texts.append(TextElement(
         id="demo-title",
-        rect=(16.0, 154.0, 190.0, 189.0),
+        rect=(16.0, 161.0, 200.0, 198.0),
         content="Am Meer",
         font="serif",
         size_pt=54,
@@ -141,7 +141,7 @@ def main() -> None:
     # Pages 10-11: typographic spread.
     spreads[5].texts.append(TextElement(
         id="demo-chapter",
-        rect=(27.0, 60.0, 373.0, 140.0),
+        rect=(27.0, 63.0, 393.0, 147.0),
         content="Sommer 2026",
         font="serif",
         size_pt=72,
@@ -152,7 +152,7 @@ def main() -> None:
     ))
     spreads[5].texts.append(TextElement(
         id="demo-sub",
-        rect=(53.0, 140.0, 347.0, 167.0),
+        rect=(53.0, 147.0, 367.0, 175.0),
         content="Ein Jahr zwischen Küste, Licht und Wind",
         font="sans",
         size_pt=20,

@@ -11,7 +11,7 @@ from backend.app import storage
 from backend.app.library import Library
 from backend.app.models import Project
 
-PRESET_ID = "cewe-fotobuch-20x20-hardcover"
+PRESET_ID = "cewe-fotobuch-21x21-hardcover"
 
 
 @pytest.fixture()

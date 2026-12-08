@@ -143,8 +143,8 @@ export default function Inspector(props: Props) {
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const [replacing, setReplacing] = useState(false);
 
-  const pageW = preset?.trim_mm?.[0] ?? 200;
-  const pageH = preset?.trim_mm?.[1] ?? 200;
+  const pageW = preset?.trim_mm?.[0] ?? 210;
+  const pageH = preset?.trim_mm?.[1] ?? 210;
   const foldX = pageW;
 
   const autoSide: "left" | "right" = selectedSlot

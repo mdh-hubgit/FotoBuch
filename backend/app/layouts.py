@@ -7,7 +7,7 @@ from .models import ImageSlot, PageLayouts, Spread
 Rect = tuple[float, float, float, float]
 
 # Layout templates are generated from the preset's trim size.  The same
-# margins work for 20 x 20 cm and for legacy 30 x 30 cm books; only the page
+# margins work for 21 x 21 cm and for legacy 30 x 30 cm books; only the page
 # width/height and the bleed area change.
 PAGE_MARGIN_MM = 10.0
 SLOT_GAP_MM = 10.0

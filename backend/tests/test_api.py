@@ -16,7 +16,7 @@ from backend.app.main import app
 from backend.app import settings as settings_module
 from backend.app import storage
 
-PRESET_ID = "cewe-fotobuch-20x20-hardcover"
+PRESET_ID = "cewe-fotobuch-21x21-hardcover"
 
 
 def _jpeg_bytes(width: int = 320, height: int = 240) -> bytes:
@@ -101,7 +101,7 @@ def test_presets(client: TestClient) -> None:
     assert single.status_code == 200
     assert single.json()["id"] == PRESET_ID
     assert single.json()["min_pages"] == 26
-    assert single.json()["trim_mm"] == [200.0, 200.0]
+    assert single.json()["trim_mm"] == [210.0, 210.0]
 
     missing = client.get("/api/presets/does-not-exist")
     assert missing.status_code == 404
@@ -119,9 +119,9 @@ def test_layouts(client: TestClient) -> None:
     assert {"hero", "background"} <= spread_ids
 
     single = next(layout for layout in payload["page"] if layout["id"] == "single")
-    assert single["slots"] == [[10.0, 10.0, 190.0, 190.0]]
+    assert single["slots"] == [[10.0, 10.0, 200.0, 200.0]]
     hero = next(layout for layout in payload["spread"] if layout["id"] == "hero")
-    assert hero["slots"] == [[-3.0, -3.0, 403.0, 203.0]]
+    assert hero["slots"] == [[-3.0, -3.0, 423.0, 213.0]]
 
     legacy = client.get("/api/layouts?preset_id=cewe-fotobuch-xl-30x30-hardcover")
     assert legacy.status_code == 200

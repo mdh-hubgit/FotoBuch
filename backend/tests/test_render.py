@@ -17,7 +17,7 @@ from app.geometry import mm_to_pt
 from app.models import PhotoAsset, Project, TextElement
 from app.presets import cover_geometry, get_preset, spine_mm
 
-PRESET_ID = "cewe-fotobuch-20x20-hardcover"
+PRESET_ID = "cewe-fotobuch-21x21-hardcover"
 MM_TOL = 0.5  # pt tolerance
 
 # --------------------------------------------------------------- helpers
@@ -137,7 +137,7 @@ def test_spread_preview_png(tmp_path, monkeypatch):
     img = Image.open(__import__("io").BytesIO(png))
     assert img.format == "PNG"
     assert img.width == 800
-    assert img.height == 400  # 400x200 mm spread
+    assert img.height == 400  # 420x210 mm spread
 
 
 def test_inside_pdf_page_count_size_boxes_fonts_images(tmp_path, monkeypatch):
@@ -165,7 +165,7 @@ def test_inside_pdf_page_count_size_boxes_fonts_images(tmp_path, monkeypatch):
     trim_inset_pt = mm_to_pt(bleed)          # 3 mm
 
     for page in reader.pages:
-        # MediaBox == BleedBox == 206x206mm
+        # MediaBox == BleedBox == 216x216mm
         mb = page.mediabox
         bb = page.bleedbox
         assert abs(float(mb.width) - page_pt) < MM_TOL
@@ -174,7 +174,7 @@ def test_inside_pdf_page_count_size_boxes_fonts_images(tmp_path, monkeypatch):
         assert abs(float(mb.bottom) - 0.0) < MM_TOL
         assert abs(float(bb.width) - page_pt) < MM_TOL
         assert abs(float(bb.height) - page_pt) < MM_TOL
-        # TrimBox inset 3mm, 200x200mm
+        # TrimBox inset 3mm, 210x210mm
         tb = page.trimbox
         assert abs(float(tb.left) - trim_inset_pt) < MM_TOL
         assert abs(float(tb.bottom) - trim_inset_pt) < MM_TOL

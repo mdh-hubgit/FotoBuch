@@ -9,8 +9,8 @@ import type {
   TextElement,
 } from "./types";
 
-export const DEFAULT_PAGE_W = 200;
-export const DEFAULT_PAGE_H = 200;
+export const DEFAULT_PAGE_W = 210;
+export const DEFAULT_PAGE_H = 210;
 export const DEFAULT_BLEED = 3;
 
 export function uid(prefix: string): string {

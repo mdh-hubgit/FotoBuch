@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="${VERSION:-1.1.0}"
+VERSION="${VERSION:-1.1.1}"
 APPDIR="$ROOT/build/AppDir"
 PYINSTALLER_DIR="$ROOT/dist/fotobuch-studio"
 APPIMAGE="$ROOT/dist/Fotobuch-Studio-${VERSION}-x86_64.AppImage"

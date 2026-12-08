@@ -1,9 +1,9 @@
 {
-  "id": "cewe-fotobuch-20x20-hardcover",
+  "id": "cewe-fotobuch-21x21-hardcover",
   "provider": "CEWE",
-  "product": "CEWE FOTOBUCH 20 × 20 cm Hardcover",
-  "format_label": "20 × 20 cm",
-  "trim_mm": [200.0, 200.0],
+  "product": "CEWE FOTOBUCH 21 × 21 cm Hardcover",
+  "format_label": "21 × 21 cm",
+  "trim_mm": [210.0, 210.0],
   "bleed_mm": 3.0,
   "safe_mm": 5.0,
   "gutter_mm": 10.0,
@@ -43,13 +43,13 @@
     }
   },
   "notes": [
-    "Innenseiten: 200 × 200 mm Endformat, 3 mm Beschnitt (206 × 206 mm Medium), 300 dpi empfohlen, mindestens 90 dpi.",
+    "Innenseiten: 210 × 210 mm Endformat, 3 mm Beschnitt (216 × 216 mm Medium), 300 dpi empfohlen, mindestens 90 dpi.",
     "CEWE verarbeitet die Innenseiten im sRGB-Farbraum; PDF-Version 1.3, Schriften eingebettet.",
     "Erste Innenseite ist eine Einzelseite rechts, letzte Seite links; Seitenzahl in 4er-Schritten von 26 bis 202.",
     "Cover und Innenseiten werden als getrennte PDFs hochgeladen.",
     "Cover-Umschlagzugabe: 15 mm für Hardcover angenommen.",
     "Rückenstärke ist eine Schätzung und muss mit dem CEWE-Vorlagen-Generator abgeglichen werden.",
     "CEWE ergänzt produktionsseitig eine weiße Doppelseite mit Barcode.",
-    "Format laut Anforderung 200 × 200 mm; vor dem Druck das exakte Produktformat im CEWE-Vorlagen-Generator prüfen."
+    "Format laut Anforderung 210 × 210 mm; vor dem Druck das exakte Produktformat im CEWE-Vorlagen-Generator prüfen."
   ]
 }

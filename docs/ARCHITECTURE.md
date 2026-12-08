@@ -1,6 +1,6 @@
 # Fotobuch Studio — Architektur & Vertrag
 
-Lokale Web-App zum Gestalten und Exportieren eines CEWE-Fotobuchs (20 × 20 cm, Hardcover).
+Lokale Web-App zum Gestalten und Exportieren eines CEWE-Fotobuchs (21 × 21 cm, Hardcover).
 Backend: Python 3.14, FastAPI, Pillow, ReportLab, pikepdf.
 Frontend: React 19 + TypeScript + Vite, reines CSS.
 
@@ -28,10 +28,10 @@ kopiert oder verschoben werden.
 ## Koordinatensystem
 
 - Alle Rechtecke sind `(x0, y0, x1, y1)` in **Millimetern**, Ursprung oben links, y nach unten.
-- Eine Doppelseite ist **400 × 200 mm** (2 × 200 mm Trim) im aktuellen 20 × 20 cm-Preset.
-- Beschnitt: 3 mm außen, also Spread-Bereich `(-3, -3, 403, 203)`.
-- Linke Seite: `x = 0..200`, rechte Seite: `x = 200..400`.
-- Seitenexport: Seitenkoordinate = Spread-Koordinate − Seitenoffset (0 bzw. 200).
+- Eine Doppelseite ist **420 × 210 mm** (2 × 200 mm Trim) im aktuellen 21 × 21 cm-Preset.
+- Beschnitt: 3 mm außen, also Spread-Bereich `(-3, -3, 423, 213)`.
+- Linke Seite: `x = 0..210`, rechte Seite: `x = 210..420`.
+- Seitenexport: Seitenkoordinate = Spread-Koordinate − Seitenoffset (0 bzw. 210).
 - **Seite 1 ist rechts (Recto)**, die letzte Seite ist links. Der erste Spread hat `left_page = null`,
   der letzte `right_page = null`. Mittlere Spreads haben beide Seiten.
 - Seitenzahl N: `26 <= N <= 202`, `N % 4 == 2` (26, 30, 34, …).
@@ -48,7 +48,7 @@ kopiert oder verschoben werden.
   "schema_version": 1,
   "id": "sommer-2026-a1b2c3",
   "title": "Sommer 2026",
-  "preset_id": "cewe-fotobuch-20x20-hardcover",
+  "preset_id": "cewe-fotobuch-21x21-hardcover",
   "page_count": 26,
   "created_at": "2026-11-30T19:00:00Z",
   "updated_at": "2026-11-30T19:00:00Z",
@@ -63,7 +63,7 @@ kopiert oder verschoben werden.
       "slots": [
         {
           "id": "sl0001",
-          "rect": [210, 10, 390, 190],
+          "rect": [220, 10, 410, 200],
           "photo_id": null,
           "zoom": 1.0,
           "focus_x": 0.5,
@@ -99,7 +99,7 @@ kopiert oder verschoben werden.
 ```jsonc
 {
   "id": "t0001",
-  "rect": [40, 250, 260, 285],
+  "rect": [40, 175, 280, 200],
   "content": "Am Meer",
   "font": "serif",          // "sans" | "serif"
   "size_pt": 24,
@@ -119,15 +119,15 @@ Ihre Rects sind **seitenlokal** (0..200) und werden beim Anwenden um 0 bzw. 200
 verschoben. Die Vorlagen werden im Backend aus `trim_mm` erzeugt; dadurch gelten
 für Legacy-Bücher automatisch die alten 300-mm-Maße.
 
-| ID | Name | Slots (seitenlokal, 20 × 20 cm) |
+| ID | Name | Slots (seitenlokal, 21 × 21 cm) |
 |---|---|---|
 | `blank` | Leer | keine |
-| `single` | 1 Foto | `[10,10,190,190]` |
-| `duo_square` | 2 Fotos · Quadrat | `[10,10,95,95]`, `[105,105,190,190]` (1:1, diagonal) |
-| `duo_43` | 2 Fotos · 4:3 | `[10,10,123.33,95]`, `[76.67,105,190,190]` (4:3, diagonal) |
-| `duo_169` | 2 Fotos · 16:9 | `[10,10,161.11,95]`, `[38.89,105,190,190]` (16:9, diagonal) |
-| `duo` | 2 Fotos · Hochformat | `[10,10,95,190]`, `[105,10,190,190]` |
-| `quad` | 4 Fotos | `[10,10,95,95]`, `[105,10,190,95]`, `[10,105,95,190]`, `[105,105,190,190]` |
+| `single` | 1 Foto | `[10,10,200,200]` |
+| `duo_square` | 2 Fotos · Quadrat | `[10,10,100,100]`, `[110,110,200,200]` (1:1, diagonal) |
+| `duo_43` | 2 Fotos · 4:3 | `[10,10,130,100]`, `[80,110,200,200]` (4:3, diagonal) |
+| `duo_169` | 2 Fotos · 16:9 | `[10,10,170,100]`, `[40,110,200,200]` (16:9, diagonal) |
+| `duo` | 2 Fotos · Hochformat | `[10,10,100,200]`, `[110,10,200,200]` |
+| `quad` | 4 Fotos | `[10,10,100,100]`, `[110,10,200,100]`, `[10,110,100,200]`, `[110,110,200,200]` |
 
 Die drei Standardformate sind diagonal angeordnet: linke Seite oben links und unten
 rechts, rechte Seite spiegelbildlich oben rechts und unten links (`mirror` im
@@ -137,17 +137,17 @@ Spread-Vorlagen (`scope: "spread"`):
 
 | ID | Name | Verhalten |
 |---|---|---|
-| `hero` | Foto auf Doppelseite | ersetzt alle Slots durch einen Slot `[-3,-3,403,203]` (randabfallend) |
-| `background` | Foto als Hintergrund | entfernt vorhandene `background`-Slots, fügt `[-3,-3,403,203]` mit `role:"background"` hinzu; Overlay-Slots bleiben |
+| `hero` | Foto auf Doppelseite | ersetzt alle Slots durch einen Slot `[-3,-3,423,213]` (randabfallend) |
+| `background` | Foto als Hintergrund | entfernt vorhandene `background`-Slots, fügt `[-3,-3,423,213]` mit `role:"background"` hinzu; Overlay-Slots bleiben |
 
 Beim Anwenden einer Seitenvorlage werden vorhandene Fotos der Seite in Reihenfolge auf die neuen
 Slots verteilt; überzählige Slots bleiben leer. Texte bleiben unberührt.
 
 ## CEWE-Preset
 
-`backend/presets/cewe-fotobuch-20x20-hardcover.json`:
+`backend/presets/cewe-fotobuch-21x21-hardcover.json`:
 
-- Trim 200 × 200 mm, Beschnitt 3 mm, Sicherheitsabstand 5 mm, Bundsteg 10 mm.
+- Trim 210 × 210 mm, Beschnitt 3 mm, Sicherheitsabstand 5 mm, Bundsteg 10 mm.
 - 26–202 Seiten, Schrittweite 4, `page_count % 4 == 2`.
 - **sRGB**, PDF 1.3, Schriften eingebettet, 300 dpi empfohlen, 90 dpi Minimum.
 - Erste Seite rechts, letzte Seite links.
@@ -178,9 +178,9 @@ Nicht offiziell belegt und deshalb als Annahme markiert:
 - Umschlagzugabe von 15 mm für dieses konkrete Hardcover-Produkt (CEWE nennt 10–15 mm).
 - Maximale Seitenzahl 202 (Produktseite, nicht in der InDesign-Anleitung).
 - Die Rückenformel zählt die von CEWE ergänzte weiße Doppelseite nicht mit.
-- Das gewünschte 20 × 20 cm-Format: CEWE führt das quadratische Fotobuch aktuell
-  mit ca. 21 × 21 cm. Vor dem Druck das exakte Produktformat im CEWE-Vorlagen-Generator
-  prüfen; Trim, Beschnitt und Seitenraster sind hier auf 200 × 200 mm gesetzt.
+- CEWE nennt das quadratische Fotobuch ca. 21 × 21 cm. Vor dem Druck das exakte
+  Produktformat im CEWE-Vorlagen-Generator prüfen; Trim, Beschnitt und Seitenraster
+  sind hier auf 210 × 210 mm gesetzt.
 
 ## API
 
@@ -224,8 +224,8 @@ nicht gefunden; die Oberfläche bietet dann „Ordner suchen“ an.
 
 ## Export (Druck)
 
-- **inside.pdf**: eine Seite pro Druckseite (N Seiten), je 206 × 206 mm.
-  - `MediaBox` = `BleedBox` = 206 × 206 mm, `TrimBox` = 200 × 200 mm (3 mm inset).
+- **inside.pdf**: eine Seite pro Druckseite (N Seiten), je 216 × 216 mm.
+  - `MediaBox` = `BleedBox` = 216 × 216 mm, `TrimBox` = 210 × 210 mm (3 mm inset).
   - PDF 1.3, RGB (sRGB), Schriften als TTF-Subset eingebettet.
   - Spread-Elemente werden pro Seite geclippt; randabfallende Bilder laufen über die Falz.
   - Seite 1 = rechte Seite des ersten Spreads; letzte Seite = linke Seite des letzten Spreads.
@@ -342,7 +342,7 @@ Warnungen:
 - „Neues Fotobuch“: Titel, Preset, Seitenzahl, Standardordner oder eigener
   Speicherort (nativer Dialog bzw. manuelle Pfadeingabe), Ordnername mit
   ASCII-Umlautersetzung und Vorschau des Zielpfads.
-- Editor: Spread-Canvas 400 × 200 mm (preset-abhängig), Zoom, Lineale, Hilfslinien
+- Editor: Spread-Canvas 420 × 210 mm (preset-abhängig), Zoom, Lineale, Hilfslinien
   (Beschnitt, sicher, Falz).
 - Links: Spread-Navigation mit Seitenzahlen und Miniatur.
 - Unten: Foto-Tray mit Upload und Drag & Drop.
