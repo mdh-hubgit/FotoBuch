@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { photoFileUrl } from "../api";
 import type { PhotoAsset, Preset, Rect, Selection, Spread, TextElement } from "../types";
-import { BLEED, FOLD_X, PAGE_W, SPREAD_H, SPREAD_W, slotSide } from "../utils";
+import { DEFAULT_BLEED, DEFAULT_PAGE_H, DEFAULT_PAGE_W, slotSide } from "../utils";
 
 interface Props {
   projectId: string;
@@ -40,8 +40,15 @@ export default function SpreadCanvas({
     started: boolean;
   } | null>(null);
 
-  const sx = (mm: number) => (mm + BLEED) * scale;
-  const sy = (mm: number) => (mm + BLEED) * scale;
+  const pageW = preset?.trim_mm?.[0] ?? DEFAULT_PAGE_W;
+  const pageH = preset?.trim_mm?.[1] ?? DEFAULT_PAGE_H;
+  const bleed = preset?.bleed_mm ?? DEFAULT_BLEED;
+  const spreadW = pageW * 2;
+  const spreadH = pageH;
+  const foldX = pageW;
+
+  const sx = (mm: number) => (mm + bleed) * scale;
+  const sy = (mm: number) => (mm + bleed) * scale;
 
   const box = (rect: Rect): React.CSSProperties => ({
     left: sx(rect[0]),
@@ -90,8 +97,8 @@ export default function SpreadCanvas({
     const [x0, y0, x1, y1] = drag.rect;
     const width = x1 - x0;
     const height = y1 - y0;
-    const nx = Math.max(0, Math.min(SPREAD_W - width, x0 + dx));
-    const ny = Math.max(0, Math.min(SPREAD_H - height, y0 + dy));
+    const nx = Math.max(0, Math.min(spreadW - width, x0 + dx));
+    const ny = Math.max(0, Math.min(spreadH - height, y0 + dy));
     onTextRect(drag.id, [nx, ny, nx + width, ny + height]);
   };
 
@@ -108,7 +115,7 @@ export default function SpreadCanvas({
   return (
     <div
       className="spread-canvas"
-      style={{ width: (SPREAD_W + 2 * BLEED) * scale, height: (SPREAD_H + 2 * BLEED) * scale }}
+      style={{ width: (spreadW + 2 * bleed) * scale, height: (spreadH + 2 * bleed) * scale }}
       onPointerDown={() => onSelect(null)}
     >
       {/* bleed area */}
@@ -119,8 +126,8 @@ export default function SpreadCanvas({
         style={{
           left: sx(0),
           top: sy(0),
-          width: SPREAD_W * scale,
-          height: SPREAD_H * scale,
+          width: spreadW * scale,
+          height: spreadH * scale,
         }}
       />
       {/* safe area */}
@@ -129,24 +136,24 @@ export default function SpreadCanvas({
         style={{
           left: sx(safe),
           top: sy(safe),
-          width: (SPREAD_W - 2 * safe) * scale,
-          height: (SPREAD_H - 2 * safe) * scale,
+          width: (spreadW - 2 * safe) * scale,
+          height: (spreadH - 2 * safe) * scale,
         }}
       />
       {/* gutter tint */}
       <div
         className="gutter-area"
         style={{
-          left: sx(FOLD_X - gutter / 2),
+          left: sx(foldX - gutter / 2),
           top: sy(0),
           width: gutter * scale,
-          height: SPREAD_H * scale,
+          height: spreadH * scale,
         }}
       />
       {/* fold */}
       <div
         className="fold-line"
-        style={{ left: sx(FOLD_X), top: sy(-BLEED + 1), height: (SPREAD_H + 2 * BLEED - 2) * scale }}
+        style={{ left: sx(foldX), top: sy(-bleed + 1), height: (spreadH + 2 * bleed - 2) * scale }}
       >
         <span>Falz</span>
       </div>
@@ -213,7 +220,7 @@ export default function SpreadCanvas({
             )}
             {selected && photo && (
               <span className="slot-badge">
-                {slotSide(spread, slot) === "left" ? "L" : "R"} · {slot.zoom.toFixed(1)}×
+                {slotSide(spread, slot, foldX) === "left" ? "L" : "R"} · {slot.zoom.toFixed(1)}×
               </span>
             )}
           </div>
@@ -270,7 +277,7 @@ export default function SpreadCanvas({
       {spread.left_page !== null && (
         <div
           className="page-number-indicator"
-          style={{ left: sx(PAGE_W / 2), top: sy(SPREAD_H - 7) }}
+          style={{ left: sx(pageW / 2), top: sy(spreadH - 7) }}
         >
           Seite {spread.left_page}
         </div>
@@ -278,7 +285,7 @@ export default function SpreadCanvas({
       {spread.right_page !== null && (
         <div
           className="page-number-indicator"
-          style={{ left: sx(PAGE_W + PAGE_W / 2), top: sy(SPREAD_H - 7) }}
+          style={{ left: sx(pageW + pageW / 2), top: sy(spreadH - 7) }}
         >
           Seite {spread.right_page}
         </div>

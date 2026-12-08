@@ -12,7 +12,7 @@ from backend.app import settings as settings_module
 from backend.app import storage
 from backend.app.main import app
 
-PRESET_ID = "cewe-fotobuch-xl-30x30-hardcover"
+PRESET_ID = "cewe-fotobuch-20x20-hardcover"
 
 
 @pytest.fixture()

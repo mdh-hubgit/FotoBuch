@@ -66,7 +66,10 @@ def health() -> dict[str, str]:
 def list_presets() -> list[dict[str, Any]]:
     return [
         preset.model_dump(mode="json")
-        for preset in sorted(presets.load_presets().values(), key=lambda p: p.id)
+        for preset in sorted(
+            presets.load_presets().values(),
+            key=lambda preset: (preset.legacy, preset.id),
+        )
     ]
 
 
@@ -76,8 +79,9 @@ def get_preset(preset_id: str) -> dict[str, Any]:
 
 
 @router.get("/layouts")
-def get_layouts() -> dict[str, Any]:
-    return layouts.layouts_payload()
+def get_layouts(preset_id: str | None = Query(default=None)) -> dict[str, Any]:
+    preset = _get_preset(preset_id) if preset_id else presets.default_preset()
+    return layouts.layouts_payload(preset)
 
 
 # ------------------------------------------------------------- settings

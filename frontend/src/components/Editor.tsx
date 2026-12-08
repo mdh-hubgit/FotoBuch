@@ -53,15 +53,15 @@ interface Props {
 const FALLBACK_LAYOUTS: LayoutsResponse = {
   page: [
     { id: "blank", label: "Leer", scope: "page", slots: [] },
-    { id: "single", label: "1 Foto", scope: "page", slots: [[10, 10, 290, 290]] },
+    { id: "single", label: "1 Foto", scope: "page", slots: [[10, 10, 190, 190]] },
     {
       id: "duo_square",
       label: "2 Fotos · Quadrat",
       scope: "page",
       mirror: true,
       slots: [
-        [10, 10, 145, 145],
-        [155, 155, 290, 290],
+        [10, 10, 95, 95],
+        [105, 105, 190, 190],
       ],
     },
     {
@@ -70,8 +70,8 @@ const FALLBACK_LAYOUTS: LayoutsResponse = {
       scope: "page",
       mirror: true,
       slots: [
-        [10, 10, 190, 145],
-        [110, 155, 290, 290],
+        [10, 10, 123.333, 95],
+        [76.667, 105, 190, 190],
       ],
     },
     {
@@ -80,8 +80,8 @@ const FALLBACK_LAYOUTS: LayoutsResponse = {
       scope: "page",
       mirror: true,
       slots: [
-        [10, 10, 250, 145],
-        [50, 155, 290, 290],
+        [10, 10, 161.111, 95],
+        [38.889, 105, 190, 190],
       ],
     },
     {
@@ -89,8 +89,8 @@ const FALLBACK_LAYOUTS: LayoutsResponse = {
       label: "2 Fotos · Hochformat",
       scope: "page",
       slots: [
-        [10, 10, 145, 290],
-        [155, 10, 290, 290],
+        [10, 10, 95, 190],
+        [105, 10, 190, 190],
       ],
     },
     {
@@ -98,10 +98,10 @@ const FALLBACK_LAYOUTS: LayoutsResponse = {
       label: "4 Fotos",
       scope: "page",
       slots: [
-        [10, 10, 145, 145],
-        [155, 10, 290, 145],
-        [10, 155, 145, 290],
-        [155, 155, 290, 290],
+        [10, 10, 95, 95],
+        [105, 10, 190, 95],
+        [10, 105, 95, 190],
+        [105, 105, 190, 190],
       ],
     },
   ],
@@ -112,14 +112,14 @@ const FALLBACK_LAYOUTS: LayoutsResponse = {
       label: "Foto auf Doppelseite",
       scope: "spread",
       mode: "replace",
-      slots: [[-3, -3, 603, 303]],
+      slots: [[-3, -3, 403, 203]],
     },
     {
       id: "background",
       label: "Foto als Hintergrund",
       scope: "spread",
       mode: "background",
-      slots: [[-3, -3, 603, 303]],
+      slots: [[-3, -3, 403, 203]],
     },
   ],
 };
@@ -182,7 +182,7 @@ export default function Editor({ projectId, onBack }: Props) {
         const [photosResult, presetsResult, layoutsResult] = await Promise.allSettled([
           listPhotos(projectId),
           getPresets(),
-          getLayouts(),
+          getLayouts(loaded.preset_id),
         ]);
         if (cancelled) return;
 
@@ -279,9 +279,15 @@ export default function Editor({ projectId, onBack }: Props) {
     if (loading) return;
     const element = viewportRef.current;
     if (!element) return;
+    const activePreset = projectPreset(project, presets);
+    const trimW = activePreset?.trim_mm?.[0] ?? 200;
+    const trimH = activePreset?.trim_mm?.[1] ?? 200;
+    const bleed = activePreset?.bleed_mm ?? 3;
+    const spreadW = 2 * trimW + 2 * bleed;
+    const spreadH = trimH + 2 * bleed;
     const update = () => {
       const rect = element.getBoundingClientRect();
-      const fit = Math.min((rect.width - 72) / 606, (rect.height - 64) / 306);
+      const fit = Math.min((rect.width - 72) / spreadW, (rect.height - 64) / spreadH);
       setBaseScale(Math.max(0.16, Math.min(fit, 2.4)));
     };
     update();
@@ -292,7 +298,7 @@ export default function Editor({ projectId, onBack }: Props) {
       observer.disconnect();
       window.removeEventListener("resize", update);
     };
-  }, [loading]);
+  }, [loading, project?.preset_id, presets]);
 
   /* ------------------------------- Mutation -------------------------------- */
 
@@ -340,6 +346,9 @@ export default function Editor({ projectId, onBack }: Props) {
 
   const currentSpread = project?.spreads[spreadIndex] ?? project?.spreads[0] ?? null;
   const preset = useMemo(() => projectPreset(project, presets), [project, presets]);
+  const spreadSizeLabel = preset
+    ? `${Math.round(preset.trim_mm[0] * 2)} × ${Math.round(preset.trim_mm[1])} mm`
+    : "400 × 200 mm";
   const photoMap = useMemo(() => new Map(photos.map((photo) => [photo.id, photo])), [photos]);
 
   const mutateSpread = (updater: (spread: Spread) => Spread, record = true) => {
@@ -419,7 +428,17 @@ export default function Editor({ projectId, onBack }: Props) {
   };
 
   const handleApplyPageLayout = (side: "left" | "right", layoutId: string) => {
-    mutateSpread((spread) => applyPageLayout(spread, side, layoutId, layouts.page), true);
+    mutateSpread(
+      (spread) =>
+        applyPageLayout(
+          spread,
+          side,
+          layoutId,
+          layouts.page,
+          preset?.trim_mm?.[0] ?? 200,
+        ),
+      true,
+    );
     setSelection(null);
   };
 
@@ -755,7 +774,7 @@ export default function Editor({ projectId, onBack }: Props) {
             aria-label="Projekttitel"
           />
           <span className="title-sub">
-            {project.page_count} Seiten · {preset?.format_label ?? "30 × 30 cm"}
+            {project.page_count} Seiten · {preset?.format_label ?? "20 × 20 cm"}
           </span>
         </div>
         <div className={`save-status ${saveStatus}`} title={saveError ?? ""}>
@@ -888,7 +907,7 @@ export default function Editor({ projectId, onBack }: Props) {
                   ? "Einzelseite rechts"
                   : spreadPages.right_page === null
                     ? "Einzelseite links"
-                    : "600 × 300 mm"}
+                    : spreadSizeLabel}
               </span>
             </div>
             <div className="zoom-controls">

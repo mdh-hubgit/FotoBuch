@@ -15,14 +15,15 @@ from app.presets import (
     validate_page_count,
 )
 
-PRESET_ID = "cewe-fotobuch-xl-30x30-hardcover"
+PRESET_ID = "cewe-fotobuch-20x20-hardcover"
+PRESET = get_preset(PRESET_ID)
 
 
 # ---------------------------------------------------------------- layouts
 
 
 def test_default_spreads_follow_cewe_binding():
-    spreads = layouts.default_spreads(26)
+    spreads = layouts.default_spreads(26, PRESET)
     assert len(spreads) == 14
     assert spreads[0].left_page is None
     assert spreads[0].right_page == 1
@@ -35,7 +36,7 @@ def test_default_spreads_follow_cewe_binding():
 
 @pytest.mark.parametrize("page_count", [26, 30, 34, 80])
 def test_page_numbers_are_complete_and_unique(page_count):
-    spreads = layouts.default_spreads(page_count)
+    spreads = layouts.default_spreads(page_count, PRESET)
     assert layouts.page_numbers(spreads) == list(range(1, page_count + 1))
 
 
@@ -45,45 +46,49 @@ def test_two_photo_formats_have_exact_aspect_ratios():
         layout = layouts.PAGE_LAYOUTS[layout_id]
         assert layout["scope"] == "page"
         assert layout.get("mirror") is True
-        assert len(layout["slots"]) == 2
-        first, second = layout["slots"]
-        for x0, y0, x1, y1 in layout["slots"]:
+        slots = [
+            slot.rect
+            for slot in layouts.page_slots(layout_id, "left", page_w=200, page_h=200)
+        ]
+        assert len(slots) == 2
+        first, second = slots
+        for x0, y0, x1, y1 in slots:
             assert (x1 - x0) / (y1 - y0) == pytest.approx(ratio)
-            assert x0 >= 5 and y0 >= 5 and x1 <= 295 and y1 <= 295
+            assert x0 >= 5 and y0 >= 5 and x1 <= 195 and y1 <= 195
         # diagonal: top-left first, bottom-right second, both 10 mm from the trim
         assert first[3] < second[1]
         assert first[0] == pytest.approx(10)
         assert first[1] == pytest.approx(10)
-        assert second[2] == pytest.approx(290)
-        assert second[3] == pytest.approx(290)
+        assert second[2] == pytest.approx(190)
+        assert second[3] == pytest.approx(190)
 
 
 def test_two_photo_formats_are_mirrored_on_the_right_page():
     for layout_id in ("duo_square", "duo_43", "duo_169"):
-        left = layouts.page_slots(layout_id, "left")
-        right = layouts.page_slots(layout_id, "right")
+        left = layouts.page_slots(layout_id, "left", page_w=200, page_h=200)
+        right = layouts.page_slots(layout_id, "right", page_w=200, page_h=200)
         assert len(left) == len(right) == 2
         for left_slot, right_slot in zip(left, right):
-            assert right_slot.rect[0] == pytest.approx(600 - left_slot.rect[2])
-            assert right_slot.rect[2] == pytest.approx(600 - left_slot.rect[0])
+            assert right_slot.rect[0] == pytest.approx(400 - left_slot.rect[2])
+            assert right_slot.rect[2] == pytest.approx(400 - left_slot.rect[0])
             assert right_slot.rect[1] == left_slot.rect[1]
             assert right_slot.rect[3] == left_slot.rect[3]
 
 
 def test_apply_page_layout_keeps_photos_in_order():
-    spread = layouts.make_spread(1, 2, 3)
+    spread = layouts.make_spread(1, 2, 3, PRESET)
     spread.slots[0].photo_id = "photo-a"
     spread.slots[1].photo_id = "photo-b"
 
-    layouts.apply_page_layout(spread, "left", "duo")
+    layouts.apply_page_layout(spread, "left", "duo", PRESET)
 
     left = [
         slot for slot in spread.slots
-        if slot.role == "photo" and (slot.rect[0] + slot.rect[2]) / 2 < 300
+        if slot.role == "photo" and (slot.rect[0] + slot.rect[2]) / 2 < 200
     ]
     right = [
         slot for slot in spread.slots
-        if slot.role == "photo" and (slot.rect[0] + slot.rect[2]) / 2 > 300
+        if slot.role == "photo" and (slot.rect[0] + slot.rect[2]) / 2 > 200
     ]
     assert len(left) == 2
     assert [slot.photo_id for slot in left] == ["photo-a", None]
@@ -93,28 +98,28 @@ def test_apply_page_layout_keeps_photos_in_order():
 
 
 def test_apply_page_layout_quad_and_blank():
-    spread = layouts.make_spread(1, 2, 3)
-    layouts.apply_page_layout(spread, "right", "quad")
+    spread = layouts.make_spread(1, 2, 3, PRESET)
+    layouts.apply_page_layout(spread, "right", "quad", PRESET)
     right = [
         slot for slot in spread.slots
-        if (slot.rect[0] + slot.rect[2]) / 2 > 300
+        if (slot.rect[0] + slot.rect[2]) / 2 > 200
     ]
     assert len(right) == 4
-    layouts.apply_page_layout(spread, "right", "blank")
-    assert not [slot for slot in spread.slots if slot.rect[0] > 300]
+    layouts.apply_page_layout(spread, "right", "blank", PRESET)
+    assert not [slot for slot in spread.slots if slot.rect[0] > 200]
 
 
 def test_hero_replaces_everything_and_survives_page_layout_switch():
-    spread = layouts.make_spread(1, 2, 3)
+    spread = layouts.make_spread(1, 2, 3, PRESET)
     spread.slots[0].photo_id = "photo-a"
-    layouts.apply_spread_layout(spread, "hero")
+    layouts.apply_spread_layout(spread, "hero", PRESET)
     assert spread.spread_layout == "hero"
     assert len(spread.slots) == 1
     assert spread.slots[0].photo_id is None
-    assert spread.slots[0].rect == (-3.0, -3.0, 603.0, 303.0)
+    assert spread.slots[0].rect == (-3.0, -3.0, 403.0, 203.0)
 
     spread.slots[0].photo_id = "hero-photo"
-    layouts.apply_page_layout(spread, "right", "quad")
+    layouts.apply_page_layout(spread, "right", "quad", PRESET)
     assert spread.spread_layout == "none"
     assert len(spread.slots) == 4
     assert all(slot.role == "photo" for slot in spread.slots)
@@ -122,19 +127,19 @@ def test_hero_replaces_everything_and_survives_page_layout_switch():
 
 
 def test_background_keeps_overlay_slots():
-    spread = layouts.make_spread(1, 2, 3)
+    spread = layouts.make_spread(1, 2, 3, PRESET)
     spread.slots[0].photo_id = "photo-a"
-    layouts.apply_spread_layout(spread, "background")
+    layouts.apply_spread_layout(spread, "background", PRESET)
     assert spread.spread_layout == "background"
     backgrounds = [slot for slot in spread.slots if slot.role == "background"]
     assert len(backgrounds) == 1
-    assert backgrounds[0].rect == (-3.0, -3.0, 603.0, 303.0)
+    assert backgrounds[0].rect == (-3.0, -3.0, 403.0, 203.0)
     assert len([slot for slot in spread.slots if slot.role == "photo"]) == 2
 
-    layouts.apply_page_layout(spread, "left", "duo")
+    layouts.apply_page_layout(spread, "left", "duo", PRESET)
     assert len([slot for slot in spread.slots if slot.role == "background"]) == 1
 
-    layouts.apply_spread_layout(spread, "none")
+    layouts.apply_spread_layout(spread, "none", PRESET)
     assert spread.spread_layout == "none"
     assert not [slot for slot in spread.slots if slot.role == "background"]
 
@@ -144,12 +149,29 @@ def test_background_keeps_overlay_slots():
 
 def test_preset_values():
     preset = get_preset(PRESET_ID)
-    assert preset.trim_mm == (300.0, 300.0)
+    assert preset.trim_mm == (200.0, 200.0)
     assert preset.bleed_mm == 3.0
     assert preset.first_page_side == "right"
     assert preset.page_step == 4 and preset.page_remainder == 2
     assert preset.color_policy == "srgb"
     assert preset.pdf_version == "1.3"
+    assert preset.legacy is False
+
+
+def test_legacy_preset_stays_loadable():
+    from app import presets
+
+    preset = get_preset("cewe-fotobuch-xl-30x30-hardcover")
+    assert preset.trim_mm == (300.0, 300.0)
+    assert preset.legacy is True
+    assert preset.id not in [p.id for p in _selectable_presets()]
+    assert presets.default_preset().id == PRESET_ID
+
+
+def _selectable_presets():
+    from app import presets
+
+    return [p for p in presets.load_presets().values() if not p.legacy]
 
 
 @pytest.mark.parametrize("count", [26, 30, 34, 202])
@@ -170,12 +192,12 @@ def test_spine_and_cover_geometry():
 
     geometry_ = cover_geometry(preset, 26)
     assert geometry_["spine_mm"] == 6.6
-    assert geometry_["width_mm"] == 636.6
-    assert geometry_["height_mm"] == 330.0
+    assert geometry_["width_mm"] == 436.6
+    assert geometry_["height_mm"] == 230.0
     back, spine, front = geometry_["back"], geometry_["spine"], geometry_["front"]
-    assert back == (15.0, 15.0, 315.0, 315.0)
-    assert spine == (315.0, 15.0, 321.6, 315.0)
-    assert front == (321.6, 15.0, 621.6, 315.0)
+    assert back == (15.0, 15.0, 215.0, 215.0)
+    assert spine == (215.0, 15.0, 221.6, 215.0)
+    assert front == (221.6, 15.0, 421.6, 215.0)
     barcode = geometry_["barcode"]
     assert barcode is not None
     assert back[0] <= barcode[0] < barcode[2] <= back[2]
@@ -187,11 +209,13 @@ def test_spine_and_cover_geometry():
 
 def test_page_boxes():
     preset = get_preset(PRESET_ID)
-    assert geometry.spread_bounds(preset) == (-3.0, -3.0, 603.0, 303.0)
-    assert geometry.page_media_rect(preset, "left") == (-3.0, -3.0, 303.0, 303.0)
-    assert geometry.page_media_rect(preset, "right") == (297.0, -3.0, 603.0, 303.0)
-    assert geometry.page_trim_rect(preset, "right") == (300.0, 0.0, 600.0, 300.0)
-    assert geometry.rect_on_page((300.0, 0.0, 600.0, 300.0), "right") == (0.0, 0.0, 300.0, 300.0)
+    assert geometry.spread_bounds(preset) == (-3.0, -3.0, 403.0, 203.0)
+    assert geometry.page_media_rect(preset, "left") == (-3.0, -3.0, 203.0, 203.0)
+    assert geometry.page_media_rect(preset, "right") == (197.0, -3.0, 403.0, 203.0)
+    assert geometry.page_trim_rect(preset, "right") == (200.0, 0.0, 400.0, 200.0)
+    assert geometry.rect_on_page((200.0, 0.0, 400.0, 200.0), "right", 200.0) == (
+        0.0, 0.0, 200.0, 200.0
+    )
 
 
 def test_crop_box_is_bounded_and_aspect_matched():
@@ -242,10 +266,10 @@ def test_effective_dpi_matches_slot():
 
 def test_text_safe_area_respects_gutter():
     preset = get_preset(PRESET_ID)
-    assert geometry.text_fits_safe(preset, "right", (310.0, 10.0, 590.0, 290.0))
-    assert not geometry.text_fits_safe(preset, "right", (305.0, 10.0, 590.0, 290.0))
-    assert geometry.text_fits_safe(preset, "left", (10.0, 10.0, 290.0, 290.0))
-    assert not geometry.text_fits_safe(preset, "left", (10.0, 10.0, 295.0, 290.0))
+    assert geometry.text_fits_safe(preset, "right", (210.0, 10.0, 390.0, 190.0))
+    assert not geometry.text_fits_safe(preset, "right", (205.0, 10.0, 390.0, 190.0))
+    assert geometry.text_fits_safe(preset, "left", (10.0, 10.0, 190.0, 190.0))
+    assert not geometry.text_fits_safe(preset, "left", (10.0, 10.0, 195.0, 190.0))
 
 
 # ---------------------------------------------------------------- storage

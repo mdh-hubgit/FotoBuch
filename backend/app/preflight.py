@@ -4,8 +4,6 @@ from __future__ import annotations
 from . import geometry, presets, storage
 from .models import PreflightIssue, PreflightReport
 
-FOLD_MM = 300.0
-
 
 def _err(code, message, spread_index=None, element_id=None):
     return PreflightIssue(severity="error", code=code, message=message,

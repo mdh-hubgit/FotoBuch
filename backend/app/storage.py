@@ -321,7 +321,7 @@ def create_project(
             title=title.strip(),
             preset_id=preset_id,
             page_count=page_count,
-            spreads=default_spreads(page_count),
+            spreads=default_spreads(page_count, preset),
         )
         project.cover.title = project.title
         project.updated_at = utcnow()
@@ -571,15 +571,18 @@ def add_pages(project: Project, count: int) -> Project:
         raise ValueError(error)
 
     page = project.page_count
+    trim_w, trim_h = (float(v) for v in preset.trim_mm)
     for _ in range(count // 4):
         last = project.spreads[-1]
         if last.left_page != page or last.right_page is not None:
             raise ValueError("invalid last spread")
         last.right_page = page + 1
         last.page_layouts.right = "single"
-        last.slots.extend(page_slots("single", "right"))
-        project.spreads.append(make_spread(len(project.spreads), page + 2, page + 3))
-        project.spreads.append(make_spread(len(project.spreads), page + 4, None))
+        last.slots.extend(page_slots(
+            "single", "right", page_w=trim_w, page_h=trim_h
+        ))
+        project.spreads.append(make_spread(len(project.spreads), page + 2, page + 3, preset))
+        project.spreads.append(make_spread(len(project.spreads), page + 4, None, preset))
         page += 4
 
     project.page_count = new_count
@@ -631,8 +634,8 @@ def insert_pages(project: Project, after_spread: int, count: int = 4) -> Project
     added: list[Spread] = []
     for block in range(count // 4):
         start = first_new_page + block * 4
-        added.append(make_spread(0, start, start + 1))
-        added.append(make_spread(0, start + 2, start + 3))
+        added.append(make_spread(0, start, start + 1, preset))
+        added.append(make_spread(0, start + 2, start + 3, preset))
 
     spreads[after_spread + 1:] = added + tail
     _renumber_spread_ids(spreads)

@@ -1,8 +1,11 @@
 # Fotobuch Studio — Architektur & Vertrag
 
-Lokale Web-App zum Gestalten und Exportieren eines CEWE-Fotobuchs (30 × 30 cm, Hardcover).
+Lokale Web-App zum Gestalten und Exportieren eines CEWE-Fotobuchs (20 × 20 cm, Hardcover).
 Backend: Python 3.14, FastAPI, Pillow, ReportLab, pikepdf.
 Frontend: React 19 + TypeScript + Vite, reines CSS.
+
+Das frühere 30 × 30 cm-Format bleibt als **Legacy-Preset** für bestehende Bücher
+ladbar, wird aber für neue Bücher nicht mehr angeboten.
 
 ## Verzeichnisse
 
@@ -25,16 +28,18 @@ kopiert oder verschoben werden.
 ## Koordinatensystem
 
 - Alle Rechtecke sind `(x0, y0, x1, y1)` in **Millimetern**, Ursprung oben links, y nach unten.
-- Eine Doppelseite ist **600 × 300 mm** (2 × 300 mm Trim).
-- Beschnitt: 3 mm außen, also Spread-Bereich `(-3, -3, 603, 303)`.
-- Linke Seite: `x = 0..300`, rechte Seite: `x = 300..600`.
-- Seitenexport: Seitenkoordinate = Spread-Koordinate − Seitenoffset (0 bzw. 300).
+- Eine Doppelseite ist **400 × 200 mm** (2 × 200 mm Trim) im aktuellen 20 × 20 cm-Preset.
+- Beschnitt: 3 mm außen, also Spread-Bereich `(-3, -3, 403, 203)`.
+- Linke Seite: `x = 0..200`, rechte Seite: `x = 200..400`.
+- Seitenexport: Seitenkoordinate = Spread-Koordinate − Seitenoffset (0 bzw. 200).
 - **Seite 1 ist rechts (Recto)**, die letzte Seite ist links. Der erste Spread hat `left_page = null`,
   der letzte `right_page = null`. Mittlere Spreads haben beide Seiten.
-- Seitenzahl N: CEWE 30×30 XL, `26 <= N <= 202`, `N % 4 == 2` (26, 30, 34, …).
+- Seitenzahl N: `26 <= N <= 202`, `N % 4 == 2` (26, 30, 34, …).
 - Seitenverwaltung: Einfügen und Löschen erfolgen in **4er-Blöcken** (zwei Spreads), damit
   Raster und Seitenzahl gültig bleiben. Eingefügt wird nach einem Spread; gelöscht werden
   nur komplette mittlere Spreads. Seite 1 und die letzte Seite bleiben immer erhalten.
+- Die konkreten Maße kommen aus dem Preset (`trim_mm`, `bleed_mm`); Legacy-Bücher
+  verwenden weiterhin 300 × 300 mm und werden mit denselben Formeln gerendert.
 
 ## Datenmodell (JSON, Pydantic)
 
@@ -43,7 +48,7 @@ kopiert oder verschoben werden.
   "schema_version": 1,
   "id": "sommer-2026-a1b2c3",
   "title": "Sommer 2026",
-  "preset_id": "cewe-fotobuch-xl-30x30-hardcover",
+  "preset_id": "cewe-fotobuch-20x20-hardcover",
   "page_count": 26,
   "created_at": "2026-11-30T19:00:00Z",
   "updated_at": "2026-11-30T19:00:00Z",
@@ -58,7 +63,7 @@ kopiert oder verschoben werden.
       "slots": [
         {
           "id": "sl0001",
-          "rect": [310, 10, 590, 290],
+          "rect": [210, 10, 390, 190],
           "photo_id": null,
           "zoom": 1.0,
           "focus_x": 0.5,
@@ -110,17 +115,19 @@ kopiert oder verschoben werden.
 ## Layout-Vorlagen
 
 Seitenvorlagen (`scope: "page"`) werden auf die linke oder rechte Seite angewendet.
-Ihre Rects sind **seitenlokal** (0..300) und werden beim Anwenden um 0 bzw. 300 verschoben.
+Ihre Rects sind **seitenlokal** (0..200) und werden beim Anwenden um 0 bzw. 200
+verschoben. Die Vorlagen werden im Backend aus `trim_mm` erzeugt; dadurch gelten
+für Legacy-Bücher automatisch die alten 300-mm-Maße.
 
-| ID | Name | Slots (seitenlokal) |
+| ID | Name | Slots (seitenlokal, 20 × 20 cm) |
 |---|---|---|
 | `blank` | Leer | keine |
-| `single` | 1 Foto | `[10,10,290,290]` |
-| `duo_square` | 2 Fotos · Quadrat | `[10,10,145,145]`, `[155,155,290,290]` (1:1, diagonal) |
-| `duo_43` | 2 Fotos · 4:3 | `[10,10,190,145]`, `[110,155,290,290]` (4:3, diagonal) |
-| `duo_169` | 2 Fotos · 16:9 | `[10,10,250,145]`, `[50,155,290,290]` (16:9, diagonal) |
-| `duo` | 2 Fotos · Hochformat | `[10,10,145,290]`, `[155,10,290,290]` |
-| `quad` | 4 Fotos | `[10,10,145,145]`, `[155,10,290,145]`, `[10,155,145,290]`, `[155,155,290,290]` |
+| `single` | 1 Foto | `[10,10,190,190]` |
+| `duo_square` | 2 Fotos · Quadrat | `[10,10,95,95]`, `[105,105,190,190]` (1:1, diagonal) |
+| `duo_43` | 2 Fotos · 4:3 | `[10,10,123.33,95]`, `[76.67,105,190,190]` (4:3, diagonal) |
+| `duo_169` | 2 Fotos · 16:9 | `[10,10,161.11,95]`, `[38.89,105,190,190]` (16:9, diagonal) |
+| `duo` | 2 Fotos · Hochformat | `[10,10,95,190]`, `[105,10,190,190]` |
+| `quad` | 4 Fotos | `[10,10,95,95]`, `[105,10,190,95]`, `[10,105,95,190]`, `[105,105,190,190]` |
 
 Die drei Standardformate sind diagonal angeordnet: linke Seite oben links und unten
 rechts, rechte Seite spiegelbildlich oben rechts und unten links (`mirror` im
@@ -130,22 +137,26 @@ Spread-Vorlagen (`scope: "spread"`):
 
 | ID | Name | Verhalten |
 |---|---|---|
-| `hero` | Foto auf Doppelseite | ersetzt alle Slots durch einen Slot `[-3,-3,603,303]` (randabfallend) |
-| `background` | Foto als Hintergrund | entfernt vorhandene `background`-Slots, fügt `[-3,-3,603,303]` mit `role:"background"` hinzu; Overlay-Slots bleiben |
+| `hero` | Foto auf Doppelseite | ersetzt alle Slots durch einen Slot `[-3,-3,403,203]` (randabfallend) |
+| `background` | Foto als Hintergrund | entfernt vorhandene `background`-Slots, fügt `[-3,-3,403,203]` mit `role:"background"` hinzu; Overlay-Slots bleiben |
 
 Beim Anwenden einer Seitenvorlage werden vorhandene Fotos der Seite in Reihenfolge auf die neuen
 Slots verteilt; überzählige Slots bleiben leer. Texte bleiben unberührt.
 
 ## CEWE-Preset
 
-`backend/presets/cewe-fotobuch-xl-30x30-hardcover.json`:
+`backend/presets/cewe-fotobuch-20x20-hardcover.json`:
 
-- Trim 300 × 300 mm, Beschnitt 3 mm, Sicherheitsabstand 5 mm, Bundsteg 10 mm.
+- Trim 200 × 200 mm, Beschnitt 3 mm, Sicherheitsabstand 5 mm, Bundsteg 10 mm.
 - 26–202 Seiten, Schrittweite 4, `page_count % 4 == 2`.
 - **sRGB**, PDF 1.3, Schriften eingebettet, 300 dpi empfohlen, 90 dpi Minimum.
 - Erste Seite rechts, letzte Seite links.
 - Cover: Umschlagzugabe 15 mm; Rückenbreite aus Formel + Override.
 - Barcode-Fläche auf der Rückseite freihalten.
+
+`backend/presets/cewe-fotobuch-xl-30x30-hardcover.json` bleibt mit `"legacy": true`
+erhalten. Es erscheint nicht mehr im Anlege-Dialog, wird aber für bestehende
+Projekte weiterhin geladen und mit 300 × 300 mm gerendert.
 
 ### CEWE-Quellenlage (Stand 30.11.2026)
 
@@ -167,6 +178,9 @@ Nicht offiziell belegt und deshalb als Annahme markiert:
 - Umschlagzugabe von 15 mm für dieses konkrete Hardcover-Produkt (CEWE nennt 10–15 mm).
 - Maximale Seitenzahl 202 (Produktseite, nicht in der InDesign-Anleitung).
 - Die Rückenformel zählt die von CEWE ergänzte weiße Doppelseite nicht mit.
+- Das gewünschte 20 × 20 cm-Format: CEWE führt das quadratische Fotobuch aktuell
+  mit ca. 21 × 21 cm. Vor dem Druck das exakte Produktformat im CEWE-Vorlagen-Generator
+  prüfen; Trim, Beschnitt und Seitenraster sind hier auf 200 × 200 mm gesetzt.
 
 ## API
 
@@ -179,7 +193,7 @@ Basis: `/api`.
 | POST | `/shutdown` | AppImage-Server beenden (nur Desktop) |
 | GET | `/presets` | alle Presets |
 | GET | `/presets/{id}` | ein Preset |
-| GET | `/layouts` | Layout-Vorlagen |
+| GET | `/layouts?preset_id=…` | Layout-Vorlagen, generiert für das Preset (ohne ID: Standard-Preset) |
 | GET | `/settings` | `default_parent_dir`, `last_parent_dir` |
 | PUT | `/settings` | letztes Speicherverzeichnis merken |
 | POST | `/system/pick-directory` | nativer Ordnerdialog; 501, wenn keiner verfügbar |
@@ -210,13 +224,13 @@ nicht gefunden; die Oberfläche bietet dann „Ordner suchen“ an.
 
 ## Export (Druck)
 
-- **inside.pdf**: eine Seite pro Druckseite (N Seiten), je 306 × 306 mm.
-  - `MediaBox` = `BleedBox` = 306 × 306 mm, `TrimBox` = 300 × 300 mm (3 mm inset).
+- **inside.pdf**: eine Seite pro Druckseite (N Seiten), je 206 × 206 mm.
+  - `MediaBox` = `BleedBox` = 206 × 206 mm, `TrimBox` = 200 × 200 mm (3 mm inset).
   - PDF 1.3, RGB (sRGB), Schriften als TTF-Subset eingebettet.
   - Spread-Elemente werden pro Seite geclippt; randabfallende Bilder laufen über die Falz.
   - Seite 1 = rechte Seite des ersten Spreads; letzte Seite = linke Seite des letzten Spreads.
   - Bilder: RGB, auf max. 300 dpi herunterskaliert, nicht hochskaliert; JPEG-Qualität 92.
-- **cover.pdf**: eine Seite, `width = 2*300 + spine + 2*15`, `height = 300 + 2*15` mm.
+- **cover.pdf**: eine Seite, `width = 2*200 + spine + 2*15`, `height = 200 + 2*15` mm.
   - `MediaBox` = `BleedBox` = Cover inkl. Umschlag; `TrimBox` = sichtbarer Cover-Bereich.
   - Vorderseite/Rückseite/Rücken mit Bildern; Titel/Untertitel vorne; Rücken-Text um 90° gedreht.
   - Barcode-Fläche hinten unten rechts bleibt weiß.
@@ -328,7 +342,8 @@ Warnungen:
 - „Neues Fotobuch“: Titel, Preset, Seitenzahl, Standardordner oder eigener
   Speicherort (nativer Dialog bzw. manuelle Pfadeingabe), Ordnername mit
   ASCII-Umlautersetzung und Vorschau des Zielpfads.
-- Editor: Spread-Canvas 600 × 300 mm, Zoom, Lineale, Hilfslinien (Beschnitt, sicher, Falz).
+- Editor: Spread-Canvas 400 × 200 mm (preset-abhängig), Zoom, Lineale, Hilfslinien
+  (Beschnitt, sicher, Falz).
 - Links: Spread-Navigation mit Seitenzahlen und Miniatur.
 - Unten: Foto-Tray mit Upload und Drag & Drop.
 - Rechts: Inspector mit Tabs Layout, Bild, Text, Seite, Cover, Prüfung.

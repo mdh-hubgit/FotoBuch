@@ -9,11 +9,9 @@ import type {
   TextElement,
 } from "./types";
 
-export const SPREAD_W = 600;
-export const SPREAD_H = 300;
-export const BLEED = 3;
-export const PAGE_W = 300;
-export const FOLD_X = 300;
+export const DEFAULT_PAGE_W = 200;
+export const DEFAULT_PAGE_H = 200;
+export const DEFAULT_BLEED = 3;
 
 export function uid(prefix: string): string {
   return `${prefix}${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
@@ -58,8 +56,12 @@ export function spreadHasPage(spread: Spread, side: "left" | "right"): boolean {
   return side === "left" ? spread.left_page !== null : spread.right_page !== null;
 }
 
-export function slotSide(spread: Spread, slot: ImageSlot): "left" | "right" {
-  return (slot.rect[0] + slot.rect[2]) / 2 < FOLD_X ? "left" : "right";
+export function slotSide(
+  spread: Spread,
+  slot: ImageSlot,
+  foldX: number = DEFAULT_PAGE_W,
+): "left" | "right" {
+  return (slot.rect[0] + slot.rect[2]) / 2 < foldX ? "left" : "right";
 }
 
 export function findSlot(spread: Spread, slotId: string | null): ImageSlot | null {
@@ -78,10 +80,11 @@ function layoutSlots(
   def: LayoutDef | undefined,
   offset: number,
   mirror: boolean,
+  pageW: number,
 ): ImageSlot[] {
   if (!def) return [];
   return def.slots.map((rect) => {
-    const [x0, x1] = mirror ? [PAGE_W - rect[2], PAGE_W - rect[0]] : [rect[0], rect[2]];
+    const [x0, x1] = mirror ? [pageW - rect[2], pageW - rect[0]] : [rect[0], rect[2]];
     return {
       id: uid("sl"),
       rect: [x0 + offset, rect[1], x1 + offset, rect[3]] as Rect,
@@ -103,6 +106,7 @@ export function applyPageLayout(
   side: "left" | "right",
   layoutId: string,
   pageLayouts: LayoutDef[],
+  pageW: number = DEFAULT_PAGE_W,
 ): Spread {
   const pageNo = side === "left" ? spread.left_page : spread.right_page;
   if (pageNo === null) return spread;
@@ -110,16 +114,17 @@ export function applyPageLayout(
   if (!def) return spread;
 
   const oldPhotoIds = spread.slots
-    .filter((slot) => slot.role === "photo" && slotSide(spread, slot) === side && slot.photo_id)
+    .filter((slot) => slot.role === "photo" && slotSide(spread, slot, pageW) === side && slot.photo_id)
     .map((slot) => slot.photo_id as string);
 
   const kept = spread.slots.filter(
-    (slot) => !(slot.role === "photo" && slotSide(spread, slot) === side),
+    (slot) => !(slot.role === "photo" && slotSide(spread, slot, pageW) === side),
   );
   const next = layoutSlots(
     def,
-    side === "left" ? 0 : PAGE_W,
+    side === "left" ? 0 : pageW,
     side === "right" && Boolean(def.mirror),
+    pageW,
   );
   next.forEach((slot, index) => {
     if (oldPhotoIds[index]) slot.photo_id = oldPhotoIds[index];

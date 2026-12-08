@@ -147,8 +147,8 @@ const PRESET_DEFAULTS: Preset = {
   id: "",
   provider: "CEWE",
   product: "Fotobuch",
-  format_label: "30 × 30 cm",
-  trim_mm: [300, 300],
+  format_label: "20 × 20 cm",
+  trim_mm: [200, 200],
   bleed_mm: 3,
   safe_mm: 5,
   gutter_mm: 10,
@@ -166,6 +166,7 @@ const PRESET_DEFAULTS: Preset = {
   crop_marks: false,
   page_mode: "single",
   hardcover: true,
+  legacy: false,
   cover: DEFAULT_COVER,
   notes: [],
 };
@@ -200,8 +201,9 @@ export function getPreset(id: string): Promise<Preset> {
 
 /* --------------------------------- Layouts ---------------------------------- */
 
-export function getLayouts(): Promise<LayoutsResponse> {
-  return request<LayoutsResponse>("/layouts");
+export function getLayouts(presetId?: string): Promise<LayoutsResponse> {
+  const query = presetId ? `?preset_id=${encodeURIComponent(presetId)}` : "";
+  return request<LayoutsResponse>(`/layouts${query}`);
 }
 
 /* -------------------------------- Projects ---------------------------------- */

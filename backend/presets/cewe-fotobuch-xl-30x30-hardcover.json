@@ -21,6 +21,7 @@
   "crop_marks": false,
   "page_mode": "single",
   "hardcover": true,
+  "legacy": true,
   "cover": {
     "wrap_mm": 15.0,
     "bleed_mm": 0.0,

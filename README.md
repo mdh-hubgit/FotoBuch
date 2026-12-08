@@ -1,11 +1,11 @@
 # Fotobuch Studio
 
-Lokale Web-App für druckfertige Fotobücher im CEWE-Format **30 × 30 cm, Hardcover**.
+Lokale Web-App für druckfertige Fotobücher im CEWE-Format **20 × 20 cm, Hardcover**.
 Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
 
 ## Funktionen
 
-- **Foto über die Doppelseite** (`hero`): ein Bild randabfallend über 600 × 300 mm.
+- **Foto über die Doppelseite** (`hero`): ein Bild randabfallend über 400 × 200 mm.
 - **Zwei Fotos pro Seite** (`duo`) und **vier Fotos pro Seite** (`quad`).
 - **Zwei Fotos im Bildformat**: Quadrat, 4:3 oder 16:9, diagonal angeordnet und
   auf der rechten Seite spiegelbildlich; zusätzlich das klassische Hochformat.
@@ -14,7 +14,9 @@ Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
 - Bildausschnitt per Zoom und Fokuspunkt, effektive dpi-Anzeige.
 - Cover-Gestaltung mit Rückseite, Rücken, Vorderseite, Titel und Barcode-Freifläche.
 - Autosave, Undo/Redo, Preflight und Export-Fortschritt.
-- CEWE-Preset: 26–202 Seiten in 4er-Schritten, 3 mm Beschnitt, sRGB, PDF 1.3.
+- CEWE-Preset: 20 × 20 cm, 26–202 Seiten in 4er-Schritten, 3 mm Beschnitt, sRGB, PDF 1.3.
+- Bestehende Bücher im alten 30 × 30 cm-Format bleiben als Legacy-Preset weiterhin
+  öffnungs- und exportierbar; neue Bücher werden nur noch in 20 × 20 cm angeboten.
 - **Bibliothek**: Bücher liegen in selbstständigen Ordnern, standardmäßig unter
   `~/Fotobuecher`; beim Anlegen kann ein beliebiger Ordner gewählt werden.
 - **Flipbook-Export**: blätterbares HTML5-Buch als ZIP, offline auf Android, iPad
@@ -22,12 +24,12 @@ Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
 
 ## AppImage (empfohlen)
 
-`dist/Fotobuch-Studio-1.0.2-x86_64.AppImage` doppelklicken. Die App startet einen
+`dist/Fotobuch-Studio-1.1.0-x86_64.AppImage` doppelklicken. Die App startet einen
 lokalen Server auf einem freien Loopback-Port und öffnet den Standardbrowser.
 Es wird kein System-Python und kein Terminal benötigt.
 
 - Linux x86_64 mit FUSE 2. Falls FUSE fehlt:
-  `./Fotobuch-Studio-1.0.2-x86_64.AppImage --appimage-extract-and-run`
+  `./Fotobuch-Studio-1.1.0-x86_64.AppImage --appimage-extract-and-run`
 - Browser: Firefox, Chromium oder Chrome.
 - Der native Ordnerdialog nutzt `kdialog` oder `zenity`; fehlen beide, kann der
   Pfad im Dialog manuell eingegeben werden.
@@ -117,10 +119,15 @@ bietet **Ordner suchen** an. Entfernen aus der Bibliothek löscht keine Dateien.
 Die Werte stammen aus der CEWE-Anleitung „CEWE FOTOBUCH mit Adobe® InDesign® gestalten“
 und der CEWE-Produktseite (Stand 30.11.2026):
 
-- Innenseiten: 3 mm Beschnitt, sRGB, PDF 1.3, Schriften eingebettet.
+- Innenseiten: 200 × 200 mm Endformat, 3 mm Beschnitt (206 × 206 mm Medium), sRGB,
+  PDF 1.3, Schriften eingebettet.
 - 300 dpi empfohlen, 90 dpi Minimum.
 - Erste Innenseite rechts, letzte Seite links; Seitenzahl ab 26 in 4er-Schritten.
 - Cover: 10–15 mm Umschlagzugabe (hier 15 mm angenommen), Barcode-Fläche freihalten.
+
+**Format:** Gewünscht ist 20 × 20 cm (200 × 200 mm). CEWE führt auf der aktuellen
+Produktseite das quadratische Fotobuch mit ca. 21 × 21 cm; vor dem Druck das exakte
+Produktformat im CEWE-Vorlagen-Generator prüfen.
 
 **Nicht offiziell belegt:** Die Rückenbreite wird geschätzt (Papierstärke × Seiten/2 +
 Deckelzugabe). Vor dem Druck mit dem CEWE-Vorlagen-Generator abgleichen und in der App

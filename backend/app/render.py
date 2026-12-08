@@ -415,12 +415,13 @@ def render_spread_preview(project, preset, spread_index: int, width_px: int = 12
 
 def _collect_pages(project, preset):
     """One entry per printed page: (spread_index, side, offset_mm, page_no)."""
+    trim_w = float(preset.trim_mm[0])
     pages = []
     for index, spread in enumerate(project.spreads):
         if spread.left_page is not None:
-            pages.append((index, "left", geometry.page_offset("left"), spread.left_page))
+            pages.append((index, "left", geometry.page_offset("left", trim_w), spread.left_page))
         if spread.right_page is not None:
-            pages.append((index, "right", geometry.page_offset("right"), spread.right_page))
+            pages.append((index, "right", geometry.page_offset("right", trim_w), spread.right_page))
     # stable sort by printed page number (correct printed order); stable for ties
     pages.sort(key=lambda p: p[3])
     return pages

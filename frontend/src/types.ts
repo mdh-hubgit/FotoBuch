@@ -172,6 +172,7 @@ export interface Preset {
   crop_marks: boolean;
   page_mode: "single" | "spread";
   hardcover: boolean;
+  legacy: boolean;
   cover: CoverSettings;
   notes: string[];
 }

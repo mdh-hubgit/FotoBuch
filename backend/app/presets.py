@@ -59,6 +59,7 @@ class Preset(BaseModel):
     crop_marks: bool = False
     page_mode: Literal["single", "spread"] = "single"
     hardcover: bool = True
+    legacy: bool = False
     cover: CoverSettings = Field(default_factory=CoverSettings)
     notes: list[str] = Field(default_factory=list)
 
@@ -78,6 +79,13 @@ def get_preset(preset_id: str) -> Preset:
     if preset_id not in presets:
         raise KeyError(f"unknown preset: {preset_id}")
     return presets[preset_id]
+
+
+def default_preset() -> Preset:
+    """The preset offered for new books; legacy formats stay loadable only."""
+    presets = load_presets()
+    selectable = [preset for preset in presets.values() if not preset.legacy]
+    return sorted(selectable or list(presets.values()), key=lambda preset: preset.id)[0]
 
 
 def validate_page_count(preset: Preset, page_count: int) -> str | None:
@@ -158,4 +166,5 @@ def preset_summary(preset: Preset) -> dict:
         "page_step": preset.page_step,
         "page_remainder": preset.page_remainder,
         "color_policy": preset.color_policy,
+        "legacy": preset.legacy,
     }

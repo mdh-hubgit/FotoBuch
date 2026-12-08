@@ -106,7 +106,7 @@ def render_cover_pdf(project, preset, out_path) -> dict:
         fx0, fy0, fx1, fy1 = front
         front_h = fy1 - fy0
 
-        # Auto-fit the title to one line so it reads well on a 30 cm cover.
+        # Auto-fit the title to one line so it reads well on the front cover.
         from reportlab.pdfbase import pdfmetrics
         title_size = 54.0
         longest_line = max(cover.title.split("\n"), key=len) if cover.title else ""

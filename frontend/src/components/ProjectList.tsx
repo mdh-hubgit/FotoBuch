@@ -107,6 +107,14 @@ export default function ProjectList({ onOpen }: Props) {
   const [importBusy, setImportBusy] = useState(false);
   const [busyProjectId, setBusyProjectId] = useState<string | null>(null);
 
+  const selectablePresets = useMemo(
+    () =>
+      presets.some((preset) => !preset.legacy)
+        ? presets.filter((preset) => !preset.legacy)
+        : presets,
+    [presets],
+  );
+
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -156,17 +164,21 @@ export default function ProjectList({ onOpen }: Props) {
     if (!showCreate) return;
     setCreateError(null);
     setConflictId(null);
-    if (presets.length) {
-      const active = presets.find((preset) => preset.id === presetId) ?? presets[0];
+    if (selectablePresets.length) {
+      const active =
+        selectablePresets.find((preset) => preset.id === presetId) ?? selectablePresets[0];
       setPresetId(active.id);
       setPageCount(active.default_pages || 26);
       setTitle((current) => current || "Mein Fotobuch");
     }
-  }, [showCreate, presets]);
+  }, [showCreate, selectablePresets]);
 
   const activePreset = useMemo(
-    () => presets.find((preset) => preset.id === presetId) ?? presets[0] ?? null,
-    [presets, presetId],
+    () =>
+      selectablePresets.find((preset) => preset.id === presetId) ??
+      selectablePresets[0] ??
+      null,
+    [selectablePresets, presetId],
   );
   const pageOptions = useMemo(
     () => (activePreset ? validPageCounts(activePreset) : []),
@@ -188,9 +200,9 @@ export default function ProjectList({ onOpen }: Props) {
     setCustomParentDir(defaultParent(settings));
     setCreateError(null);
     setConflictId(null);
-    if (presets.length) {
-      setPresetId(presets[0].id);
-      setPageCount(presets[0].default_pages || 26);
+    if (selectablePresets.length) {
+      setPresetId(selectablePresets[0].id);
+      setPageCount(selectablePresets[0].default_pages || 26);
     }
     setShowCreate(true);
   };
@@ -365,7 +377,7 @@ export default function ProjectList({ onOpen }: Props) {
           </div>
           <h1>Deine Fotobücher</h1>
           <p className="muted">
-            CEWE XL 30 × 30 cm · Hardcover · Speicherort: {defaultParent(settings)}
+            CEWE Fotobuch · Hardcover · Speicherort: {defaultParent(settings)}
           </p>
         </div>
         <div className="project-header-actions">
@@ -375,7 +387,7 @@ export default function ProjectList({ onOpen }: Props) {
           <button className="btn" onClick={() => void handleImport()} disabled={importBusy}>
             {importBusy ? "Wird importiert…" : "Ordner hinzufügen"}
           </button>
-          <button className="btn primary" onClick={openCreate} disabled={!presets.length}>
+          <button className="btn primary" onClick={openCreate} disabled={!selectablePresets.length}>
             + Neues Fotobuch
           </button>
         </div>
@@ -417,7 +429,7 @@ export default function ProjectList({ onOpen }: Props) {
               Lege dein erstes Buch an und gestalte 26 Seiten in wenigen Minuten. Neue Bücher
               werden standardmäßig in <code>{defaultParent(settings)}</code> gespeichert.
             </p>
-            <button className="btn primary" onClick={openCreate} disabled={!presets.length}>
+            <button className="btn primary" onClick={openCreate} disabled={!selectablePresets.length}>
               Fotobuch anlegen
             </button>
             <button className="btn ghost" onClick={() => void handleImport()} disabled={importBusy}>
@@ -539,7 +551,7 @@ export default function ProjectList({ onOpen }: Props) {
             <label className="field">
               <span>Preset</span>
               <select value={presetId} onChange={(event) => handlePresetChange(event.target.value)}>
-                {presets.map((preset) => (
+                {selectablePresets.map((preset) => (
                   <option key={preset.id} value={preset.id}>
                     {preset.provider} · {preset.product}
                   </option>

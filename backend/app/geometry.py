@@ -42,16 +42,16 @@ def clip_rect(rect: Rect, bounds: Rect) -> Rect | None:
     return (x0, y0, x1, y1)
 
 
-def page_offset(side: str) -> float:
+def page_offset(side: str, page_w: float = 300.0) -> float:
     if side == "left":
         return 0.0
     if side == "right":
-        return 300.0
+        return float(page_w)
     raise ValueError("side must be 'left' or 'right'")
 
 
-def rect_on_page(rect: Rect, side: str) -> Rect:
-    offset = page_offset(side)
+def rect_on_page(rect: Rect, side: str, page_w: float = 300.0) -> Rect:
+    offset = page_offset(side, page_w)
     return (rect[0] - offset, rect[1], rect[2] - offset, rect[3])
 
 
@@ -171,21 +171,21 @@ def spread_bounds(preset) -> Rect:
 
 def page_trim_rect(preset, side: str) -> Rect:
     w, h = preset.trim_mm
-    offset = page_offset(side)
+    offset = page_offset(side, w)
     return (offset, 0.0, offset + w, h)
 
 
 def page_media_rect(preset, side: str) -> Rect:
     w, h = preset.trim_mm
     b = preset.bleed_mm
-    offset = page_offset(side)
+    offset = page_offset(side, w)
     return (offset - b, -b, offset + w + b, h + b)
 
 
 def page_safe_rect(preset, side: str) -> Rect:
     w, h = preset.trim_mm
     b = preset.bleed_mm
-    offset = page_offset(side)
+    offset = page_offset(side, w)
     left_inset = preset.gutter_mm if side == "right" else preset.safe_mm
     right_inset = preset.safe_mm if side == "right" else preset.gutter_mm
     return (

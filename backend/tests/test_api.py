@@ -16,7 +16,7 @@ from backend.app.main import app
 from backend.app import settings as settings_module
 from backend.app import storage
 
-PRESET_ID = "cewe-fotobuch-xl-30x30-hardcover"
+PRESET_ID = "cewe-fotobuch-20x20-hardcover"
 
 
 def _jpeg_bytes(width: int = 320, height: int = 240) -> bytes:
@@ -92,18 +92,23 @@ def test_presets(client: TestClient) -> None:
     assert response.status_code == 200
     presets = response.json()
     assert any(p["id"] == PRESET_ID for p in presets)
+    assert any(
+        p["id"] == "cewe-fotobuch-xl-30x30-hardcover" and p["legacy"] is True
+        for p in presets
+    )
 
     single = client.get(f"/api/presets/{PRESET_ID}")
     assert single.status_code == 200
     assert single.json()["id"] == PRESET_ID
     assert single.json()["min_pages"] == 26
+    assert single.json()["trim_mm"] == [200.0, 200.0]
 
     missing = client.get("/api/presets/does-not-exist")
     assert missing.status_code == 404
 
 
 def test_layouts(client: TestClient) -> None:
-    response = client.get("/api/layouts")
+    response = client.get(f"/api/layouts?preset_id={PRESET_ID}")
     assert response.status_code == 200
     payload = response.json()
     page_ids = {layout["id"] for layout in payload["page"]}
@@ -112,6 +117,18 @@ def test_layouts(client: TestClient) -> None:
         "blank", "single", "duo", "quad", "duo_square", "duo_43", "duo_169"
     } <= page_ids
     assert {"hero", "background"} <= spread_ids
+
+    single = next(layout for layout in payload["page"] if layout["id"] == "single")
+    assert single["slots"] == [[10.0, 10.0, 190.0, 190.0]]
+    hero = next(layout for layout in payload["spread"] if layout["id"] == "hero")
+    assert hero["slots"] == [[-3.0, -3.0, 403.0, 203.0]]
+
+    legacy = client.get("/api/layouts?preset_id=cewe-fotobuch-xl-30x30-hardcover")
+    assert legacy.status_code == 200
+    legacy_single = next(
+        layout for layout in legacy.json()["page"] if layout["id"] == "single"
+    )
+    assert legacy_single["slots"] == [[10.0, 10.0, 290.0, 290.0]]
 
 
 def test_project_crud(client: TestClient, created_projects: list[str]) -> None:

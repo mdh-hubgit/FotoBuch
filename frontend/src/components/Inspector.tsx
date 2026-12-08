@@ -61,17 +61,25 @@ const TABS: { id: InspectorTab; label: string }[] = [
   { id: "preflight", label: "Prüfung" },
 ];
 
-function LayoutMini({ slots }: { slots: number[][] }) {
+function LayoutMini({
+  slots,
+  pageW,
+  pageH,
+}: {
+  slots: number[][];
+  pageW: number;
+  pageH: number;
+}) {
   return (
     <span className="layout-mini">
       {slots.map((rect, index) => (
         <span
           key={index}
           style={{
-            left: `${(rect[0] / 300) * 100}%`,
-            top: `${(rect[1] / 300) * 100}%`,
-            width: `${((rect[2] - rect[0]) / 300) * 100}%`,
-            height: `${((rect[3] - rect[1]) / 300) * 100}%`,
+            left: `${(rect[0] / pageW) * 100}%`,
+            top: `${(rect[1] / pageH) * 100}%`,
+            width: `${((rect[2] - rect[0]) / pageW) * 100}%`,
+            height: `${((rect[3] - rect[1]) / pageH) * 100}%`,
           }}
         />
       ))}
@@ -135,10 +143,14 @@ export default function Inspector(props: Props) {
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const [replacing, setReplacing] = useState(false);
 
+  const pageW = preset?.trim_mm?.[0] ?? 200;
+  const pageH = preset?.trim_mm?.[1] ?? 200;
+  const foldX = pageW;
+
   const autoSide: "left" | "right" = selectedSlot
-    ? slotSide(spread, selectedSlot)
+    ? slotSide(spread, selectedSlot, foldX)
     : selectedText
-      ? (selectedText.rect[0] + selectedText.rect[2]) / 2 < 300
+      ? (selectedText.rect[0] + selectedText.rect[2]) / 2 < foldX
         ? "left"
         : "right"
       : spread.right_page !== null
@@ -232,7 +244,7 @@ export default function Inspector(props: Props) {
                   disabled={!sideAvailable}
                   onClick={() => onApplyPageLayout(targetSide, layout.id)}
                 >
-                  <LayoutMini slots={layout.slots} />
+                  <LayoutMini slots={layout.slots} pageW={pageW} pageH={pageH} />
                   <span>{layout.label}</span>
                 </button>
               ))}
