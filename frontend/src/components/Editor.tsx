@@ -34,8 +34,10 @@ import {
   applyPageLayout,
   applySpreadLayout,
   clone,
+  countFreeSlots,
   findSlot,
   findText,
+  MAX_FREE_PER_PAGE,
   projectPreset,
   spreadLabel,
   uid,
@@ -461,6 +463,55 @@ export default function Editor({ projectId, onBack }: Props) {
     handleUpdateSlot(slotId, { photo_id: photoId }, true);
   };
 
+  const handleAddFreeSlot = (side: "left" | "right") => {
+    if (!currentSpread) return;
+    const pageNo = side === "left" ? currentSpread.left_page : currentSpread.right_page;
+    if (pageNo === null) {
+      notify("Diese Seite ist nicht vorhanden.");
+      return;
+    }
+    const pageW = preset?.trim_mm?.[0] ?? 210;
+    const pageH = preset?.trim_mm?.[1] ?? 210;
+    const count = countFreeSlots(currentSpread, side, pageW);
+    if (count >= MAX_FREE_PER_PAGE) {
+      notify(`Maximal ${MAX_FREE_PER_PAGE} freie Bildfelder pro Seite.`);
+      return;
+    }
+    const width = Math.min(95, pageW - 20);
+    const height = Math.min(70, pageH - 20);
+    const offset = side === "left" ? 0 : pageW;
+    const cascadeX = ((count % 3) - 1) * 14;
+    const cascadeY = (Math.floor(count / 3) - (count % 3 === 0 ? 0 : 0)) * 14 + (count % 2) * 8;
+    const x0 = offset + Math.max(5, Math.min(pageW - width - 5, (pageW - width) / 2 + cascadeX));
+    const y0 = Math.max(5, Math.min(pageH - height - 5, (pageH - height) / 2 + cascadeY));
+    const slot: ImageSlot = {
+      id: uid("sl"),
+      rect: [x0, y0, x0 + width, y0 + height],
+      photo_id: null,
+      zoom: 1,
+      focus_x: 0.5,
+      focus_y: 0.5,
+      role: "free",
+      fit: "cover",
+    };
+    mutateSpread((spread) => ({ ...spread, slots: [...spread.slots, slot] }), true);
+    setSelection({ kind: "slot", id: slot.id });
+    setTab("image");
+    notify("Freies Bildfeld eingefügt – Foto hineinziehen, Rahmen mit den Griffen ziehen.");
+  };
+
+  const handleDeleteFreeSlot = (slotId: string) => {
+    mutateSpread(
+      (spread) => ({ ...spread, slots: spread.slots.filter((slot) => slot.id !== slotId) }),
+      true,
+    );
+    setSelection(null);
+  };
+
+  const handleSlotRect = (slotId: string, rect: Rect) => {
+    handleUpdateSlot(slotId, { rect }, false);
+  };
+
   const handleDropPhoto = (slotId: string, photoId: string) => {
     if (!photoMap.has(photoId)) return;
     handleUpdateSlot(slotId, { photo_id: photoId }, true);
@@ -537,7 +588,8 @@ export default function Editor({ projectId, onBack }: Props) {
       handleDeleteText(selection.id);
     } else {
       const slot = currentSpread?.slots.find((item) => item.id === selection.id);
-      if (slot?.photo_id) handleAssignPhoto(slot.id, null);
+      if (slot?.role === "free") handleDeleteFreeSlot(slot.id);
+      else if (slot?.photo_id) handleAssignPhoto(slot.id, null);
     }
   };
 
@@ -865,7 +917,7 @@ export default function Editor({ projectId, onBack }: Props) {
                 </span>
                 <span className="spread-label">{spreadLabel(spread)}</span>
                 <span className="spread-sub">
-                  {spread.slots.filter((slot) => slot.role === "photo").length} Rahmen
+                  {spread.slots.filter((slot) => slot.role !== "background").length} Rahmen
                 </span>
               </button>
             ))}
@@ -943,6 +995,8 @@ export default function Editor({ projectId, onBack }: Props) {
               onDropPhoto={handleDropPhoto}
               onTextRect={handleTextRect}
               onBeginTextDrag={pushHistory}
+              onSlotRect={handleSlotRect}
+              onBeginSlotDrag={pushHistory}
             />
           </div>
         </main>
@@ -967,6 +1021,8 @@ export default function Editor({ projectId, onBack }: Props) {
           canDeletePages={canDeletePages}
           onUpdateSlot={handleUpdateSlot}
           onAssignPhoto={handleAssignPhoto}
+          onAddFreeSlot={handleAddFreeSlot}
+          onDeleteFreeSlot={handleDeleteFreeSlot}
           onAddText={handleAddText}
           onUpdateText={handleUpdateText}
           onDeleteText={handleDeleteText}

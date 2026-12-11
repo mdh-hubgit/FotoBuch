@@ -184,7 +184,10 @@ def update_project(project_id: str, payload: Project) -> Project:
         raise HTTPException(status_code=400, detail=error)
 
     payload.created_at = existing.created_at
-    return storage.save_project(payload)
+    try:
+        return storage.save_project(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.delete("/projects/{project_id}", status_code=204)

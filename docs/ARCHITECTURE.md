@@ -68,7 +68,8 @@ kopiert oder verschoben werden.
           "zoom": 1.0,
           "focus_x": 0.5,
           "focus_y": 0.5,
-          "role": "photo"
+          "role": "photo",
+          "fit": "cover"
         }
       ],
       "texts": []
@@ -89,7 +90,10 @@ kopiert oder verschoben werden.
 ```
 
 - `slots` liegen immer in **Spread-Koordinaten**, auch wenn sie nur eine Seite bedecken.
-- `role`: `"photo"` oder `"background"`. Hintergründe werden zuerst gezeichnet.
+- `role`: `"photo"`, `"background"` oder `"free"` (frei platziertes Bildfeld, max. 5 pro Seite).
+  Hintergründe werden zuerst, freie Felder zuletzt gezeichnet.
+- `fit`: `"cover"` (Ausschnitt/cropped, Standard) oder `"contain"` (ganzes Foto sichtbar,
+  Letterbox bleibt transparent). Gilt für alle Slots, wirkt bei `free` am häufigsten.
 - `texts` liegen ebenfalls in Spread-Koordinaten; freie Platzierung.
 - `page_layouts` ist UI-Metadaten; die tatsächlichen Slots sind die Wahrheit.
 - `spread_layout`: `"none" | "hero" | "background"` (UI-Status).

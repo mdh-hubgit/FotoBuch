@@ -422,3 +422,51 @@ def test_export_missing_project_raises(tmp_path, monkeypatch):
     _isolate_settings(tmp_path, monkeypatch)
     with pytest.raises(FileNotFoundError):
         export.start_export("nonexistent-project-xyz")
+
+
+def test_free_slot_contain_letterbox_preview_and_pdf(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch)
+    preset = get_preset(PRESET_ID)
+    # Square free frame on the right page of spread 1 (pages 2/3), contain fit.
+    free = layouts.make_free_slot((265.0, 55.0, 365.0, 155.0), fit="contain")
+    free.photo_id = "photo1"
+    project.spreads[1].slots = [free]
+
+    png = render.render_spread_preview(project, preset, 1, width_px=840)
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    # 840 px / 420 mm = 2 px/mm. Slot: x 265..365 mm, y 55..155 mm.
+    # Photo is 2000x1600 (1.25:1) fitted into 100x100 mm -> 100x80 mm display,
+    # vertical letterbox of 10 mm top/bottom inside the slot.
+    top_letterbox = img.getpixel((int(315 * 2), int(60 * 2)))
+    center = img.getpixel((int(315 * 2), int(105 * 2)))
+    assert top_letterbox == (255, 255, 255)  # empty letterbox area stays white
+    assert center[2] > 150 and center[0] < 100  # photo colour (40, 120, 200)
+
+    out = tmp_path / "inside-free.pdf"
+    info = render.render_inside_pdf(project, preset, out)
+    assert info["pages"] == 26
+    reader = PdfReader(str(out))
+    assert _has_image(reader, 2)  # page 3 = right page of spread 1
+
+
+def test_preflight_free_slot_limit_and_outside_page(tmp_path, monkeypatch):
+    project = _make_project(tmp_path, monkeypatch)
+    preset = get_preset(PRESET_ID)
+    spread = project.spreads[1]
+    for i in range(6):
+        slot = layouts.make_free_slot((220.0, 10.0 + i * 20, 280.0, 25.0 + i * 20))
+        slot.photo_id = "photo1"
+        spread.slots.append(slot)
+    # One frame crossing the fold (page width 210 mm).
+    crossing = layouts.make_free_slot((190.0, 180.0, 250.0, 200.0))
+    crossing.photo_id = "photo1"
+    spread.slots.append(crossing)
+
+    report = preflight.run_preflight(project, preset)
+    assert any(
+        issue.code == "too_many_free_slots" for issue in report.errors
+    )
+    assert any(
+        issue.code == "free_slot_outside_page" and issue.element_id == crossing.id
+        for issue in report.warnings
+    )

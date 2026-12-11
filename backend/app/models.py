@@ -26,7 +26,9 @@ class ImageSlot(BaseModel):
     zoom: float = Field(default=1.0, ge=1.0, le=20.0)
     focus_x: float = Field(default=0.5, ge=0.0, le=1.0)
     focus_y: float = Field(default=0.5, ge=0.0, le=1.0)
-    role: Literal["photo", "background"] = "photo"
+    role: Literal["photo", "background", "free"] = "photo"
+    # "cover" = cropped/filled (Ausschnitt), "contain" = whole photo visible.
+    fit: Literal["cover", "contain"] = "cover"
 
     @field_validator("rect")
     @classmethod

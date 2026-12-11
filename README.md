@@ -11,6 +11,9 @@ Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
   auf der rechten Seite spiegelbildlich; zusätzlich das klassische Hochformat.
 - **Foto als Spread-Hintergrund** (`background`) mit frei platzierbaren Overlay-Fotos.
 - **Freier Text**: beliebige Position, Größe, Schrift, Farbe, Ausrichtung, fett/kursiv.
+- **Freie Bildfelder**: leeres Rechteck auf einer Seite einfügen, frei ziehen und mit Griffen
+  in der Größe einstellen (max. 5 pro Seite). Foto als Ausschnitt (cropped) oder komplett
+  sichtbar anzeigen.
 - Bildausschnitt per Zoom und Fokuspunkt, effektive dpi-Anzeige.
 - Cover-Gestaltung mit Rückseite, Rücken, Vorderseite, Titel und Barcode-Freifläche.
 - Autosave, Undo/Redo, Preflight und Export-Fortschritt.
@@ -24,12 +27,12 @@ Gestaltung im Browser, Export als druckfertige PDFs und als HTML5-Flipbook.
 
 ## AppImage (empfohlen)
 
-`dist/Fotobuch-Studio-1.1.1-x86_64.AppImage` doppelklicken. Die App startet einen
+`dist/Fotobuch-Studio-1.1.2-x86_64.AppImage` doppelklicken. Die App startet einen
 lokalen Server auf einem freien Loopback-Port und öffnet den Standardbrowser.
 Es wird kein System-Python und kein Terminal benötigt.
 
 - Linux x86_64 mit FUSE 2. Falls FUSE fehlt:
-  `./Fotobuch-Studio-1.1.1-x86_64.AppImage --appimage-extract-and-run`
+  `./Fotobuch-Studio-1.1.2-x86_64.AppImage --appimage-extract-and-run`
 - Browser: Firefox, Chromium oder Chrome.
 - Der native Ordnerdialog nutzt `kdialog` oder `zenity`; fehlen beide, kann der
   Pfad im Dialog manuell eingegeben werden.

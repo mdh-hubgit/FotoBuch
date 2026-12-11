@@ -218,6 +218,65 @@ def test_page_boxes():
     )
 
 
+# ---------------------------------------------------------------- free slots
+
+
+def test_free_slot_defaults_and_backward_compat():
+    from app.models import ImageSlot
+
+    # Old project JSON without "fit"/"role" still loads, defaulting to cover.
+    slot = ImageSlot.model_validate({"id": "x", "rect": [0, 0, 10, 10]})
+    assert slot.role == "photo"
+    assert slot.fit == "cover"
+
+    free = layouts.make_free_slot((220.0, 10.0, 300.0, 80.0), fit="contain")
+    assert free.role == "free"
+    assert free.fit == "contain"
+    assert free.photo_id is None
+    with pytest.raises(ValueError):
+        layouts.make_free_slot((0.0, 0.0, 10.0, 10.0), fit="stretch")
+
+
+def test_free_slot_limit_per_page():
+    from app.models import Project
+
+    spreads = layouts.default_spreads(26, PRESET)
+    project = Project(
+        id="free-test", title="T", preset_id=PRESET_ID, page_count=26, spreads=spreads
+    )
+    # spreads[1] = pages 2 (left) / 3 (right); page width is 210 mm.
+    for i in range(layouts.MAX_FREE_PER_PAGE):
+        spreads[1].slots.append(
+            layouts.make_free_slot((220.0 + i, 10.0, 280.0 + i, 60.0))
+        )
+    assert layouts.count_free_slots(spreads[1], "right", 210.0) == 5
+    assert layouts.count_free_slots(spreads[1], "left", 210.0) == 0
+    storage.validate_free_slots(project, PRESET)  # 5 is allowed
+
+    spreads[1].slots.append(layouts.make_free_slot((220.0, 100.0, 280.0, 150.0)))
+    with pytest.raises(ValueError, match="freie Bildfelder"):
+        storage.validate_free_slots(project, PRESET)
+
+
+def test_contain_display_rect_and_dpi():
+    # 2000x1000 photo in a square 100 mm slot: fits width, letterboxed vertically.
+    dx, dy, w, h = geometry.contain_display_rect(2000, 1000, 100.0, 100.0)
+    assert w == pytest.approx(100.0)
+    assert h == pytest.approx(50.0)
+    assert dx == pytest.approx(0.0)
+    assert dy == pytest.approx(25.0)
+
+    # Focus shifts the display rect within the slot.
+    _dx, dy_top, _w, _h = geometry.contain_display_rect(
+        2000, 1000, 100.0, 100.0, focus_y=0.0
+    )
+    assert dy_top == pytest.approx(0.0)
+
+    # Effective dpi for contain uses the displayed (fitted) size.
+    dpi = geometry.effective_dpi(2000, 1000, 100.0, 100.0, fit="contain")
+    assert dpi == pytest.approx(2000 / (100.0 / 25.4))
+
+
 def test_crop_box_is_bounded_and_aspect_matched():
     rng = random.Random(7)
     for _ in range(500):

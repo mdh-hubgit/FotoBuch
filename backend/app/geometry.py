@@ -144,6 +144,40 @@ def cover_crop_box(
     return (left, top, left + crop_w_i, top + crop_h_i)
 
 
+def contain_display_rect(
+    image_w_px: int,
+    image_h_px: int,
+    slot_w_mm: float,
+    slot_h_mm: float,
+    zoom: float = 1.0,
+    focus_x: float = 0.5,
+    focus_y: float = 0.5,
+) -> tuple[float, float, float, float]:
+    """Display rect (dx, dy, w, h in mm, relative to the slot) for contain fit.
+
+    The whole photo is scaled to fit inside the slot; zoom scales it up from
+    there (overflow is clipped by the slot). Focus positions the photo inside
+    the slot: 0.5 centers it, 0/1 align to the edges.
+    """
+    img_w = int(image_w_px)
+    img_h = int(image_h_px)
+    if img_w <= 0 or img_h <= 0:
+        raise ValueError("image dimensions must be positive")
+    slot_w = float(slot_w_mm)
+    slot_h = float(slot_h_mm)
+    if slot_w <= 0 or slot_h <= 0:
+        raise ValueError("slot dimensions must be positive")
+    zoom = max(0.05, float(zoom))
+    fx = min(1.0, max(0.0, float(focus_x)))
+    fy = min(1.0, max(0.0, float(focus_y)))
+    scale = min(slot_w / img_w, slot_h / img_h) * zoom
+    disp_w = img_w * scale
+    disp_h = img_h * scale
+    dx = (slot_w - disp_w) * fx
+    dy = (slot_h - disp_h) * fy
+    return (dx, dy, disp_w, disp_h)
+
+
 def effective_dpi(
     image_w_px: int,
     image_h_px: int,
@@ -152,7 +186,15 @@ def effective_dpi(
     zoom: float = 1.0,
     focus_x: float = 0.5,
     focus_y: float = 0.5,
+    fit: str = "cover",
 ) -> float:
+    if fit == "contain":
+        _dx, _dy, disp_w, disp_h = contain_display_rect(
+            image_w_px, image_h_px, slot_w_mm, slot_h_mm, zoom, focus_x, focus_y
+        )
+        dpi_x = image_w_px / (disp_w / MM_PER_INCH)
+        dpi_y = image_h_px / (disp_h / MM_PER_INCH)
+        return float(min(dpi_x, dpi_y))
     left, top, right, bottom = cover_crop_box(
         image_w_px, image_h_px, slot_w_mm, slot_h_mm, zoom, focus_x, focus_y
     )

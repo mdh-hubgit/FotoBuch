@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { photoFileUrl } from "../api";
-import type { PhotoAsset, Preset, Rect, Selection, Spread, TextElement } from "../types";
+import type { ImageSlot, PhotoAsset, Preset, Rect, Selection, Spread, TextElement } from "../types";
 import { DEFAULT_BLEED, DEFAULT_PAGE_H, DEFAULT_PAGE_W, slotSide } from "../utils";
 
 interface Props {
@@ -14,9 +14,25 @@ interface Props {
   onDropPhoto: (slotId: string, photoId: string) => void;
   onTextRect: (textId: string, rect: Rect) => void;
   onBeginTextDrag: () => void;
+  onSlotRect: (slotId: string, rect: Rect) => void;
+  onBeginSlotDrag: () => void;
 }
 
 const PT_TO_MM = 25.4 / 72;
+const MIN_FREE_MM = 10;
+
+type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+const FREE_HANDLES: { id: HandleId; x: number; y: number; cursor: string }[] = [
+  { id: "nw", x: 0, y: 0, cursor: "nwse-resize" },
+  { id: "n", x: 0.5, y: 0, cursor: "ns-resize" },
+  { id: "ne", x: 1, y: 0, cursor: "nesw-resize" },
+  { id: "e", x: 1, y: 0.5, cursor: "ew-resize" },
+  { id: "se", x: 1, y: 1, cursor: "nwse-resize" },
+  { id: "s", x: 0.5, y: 1, cursor: "ns-resize" },
+  { id: "sw", x: 0, y: 1, cursor: "nesw-resize" },
+  { id: "w", x: 0, y: 0.5, cursor: "ew-resize" },
+];
 
 export default function SpreadCanvas({
   projectId,
@@ -29,15 +45,28 @@ export default function SpreadCanvas({
   onDropPhoto,
   onTextRect,
   onBeginTextDrag,
+  onSlotRect,
+  onBeginSlotDrag,
 }: Props) {
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
   const [draggingText, setDraggingText] = useState<string | null>(null);
+  const [draggingSlot, setDraggingSlot] = useState<string | null>(null);
   const dragRef = useRef<{
     id: string;
     startX: number;
     startY: number;
     rect: Rect;
     started: boolean;
+  } | null>(null);
+  const slotDragRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    rect: Rect;
+    started: boolean;
+    mode: "move" | "resize";
+    handle: HandleId | null;
+    pageLeft: number;
   } | null>(null);
 
   const pageW = preset?.trim_mm?.[0] ?? DEFAULT_PAGE_W;
@@ -60,9 +89,98 @@ export default function SpreadCanvas({
   const safe = preset?.safe_mm ?? 5;
   const gutter = preset?.gutter_mm ?? 10;
   const ordered = [...spread.slots].sort((a, b) => {
-    if (a.role === b.role) return 0;
-    return a.role === "background" ? -1 : 1;
+    const rank = (role: string) => (role === "background" ? 0 : role === "free" ? 2 : 1);
+    return rank(a.role) - rank(b.role);
   });
+
+  /* ------------------------- free-frame drag / resize ------------------------ */
+
+  const beginSlotDrag = (
+    event: React.PointerEvent,
+    slot: ImageSlot,
+    mode: "move" | "resize",
+    handle: HandleId | null,
+  ) => {
+    const side = slotSide(spread, slot, foldX);
+    slotDragRef.current = {
+      id: slot.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      rect: [...slot.rect] as Rect,
+      started: false,
+      mode,
+      handle,
+      pageLeft: side === "left" ? 0 : pageW,
+    };
+    setDraggingSlot(slot.id);
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handleFreePointerDown = (event: React.PointerEvent<HTMLDivElement>, slot: ImageSlot) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    onSelect({ kind: "slot", id: slot.id });
+    beginSlotDrag(event, slot, "move", null);
+  };
+
+  const handleResizePointerDown = (
+    event: React.PointerEvent<HTMLSpanElement>,
+    slot: ImageSlot,
+    handle: HandleId,
+  ) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    onSelect({ kind: "slot", id: slot.id });
+    beginSlotDrag(event, slot, "resize", handle);
+  };
+
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+  const handleSlotPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = slotDragRef.current;
+    if (!drag) return;
+    const dx = (event.clientX - drag.startX) / scale;
+    const dy = (event.clientY - drag.startY) / scale;
+    if (!drag.started) {
+      if (Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) return;
+      drag.started = true;
+      onBeginSlotDrag();
+    }
+    const [sx0, sy0, sx1, sy1] = drag.rect;
+    const pageRight = drag.pageLeft + pageW;
+    if (drag.mode === "move") {
+      const width = sx1 - sx0;
+      const height = sy1 - sy0;
+      const nx = clamp(sx0 + dx, drag.pageLeft, pageRight - width);
+      const ny = clamp(sy0 + dy, 0, pageH - height);
+      onSlotRect(drag.id, [nx, ny, nx + width, ny + height]);
+      return;
+    }
+    const handle = drag.handle ?? "se";
+    let x0 = sx0;
+    let y0 = sy0;
+    let x1 = sx1;
+    let y1 = sy1;
+    if (handle.includes("w")) x0 = clamp(sx0 + dx, drag.pageLeft, sx1 - MIN_FREE_MM);
+    if (handle.includes("e")) x1 = clamp(sx1 + dx, sx0 + MIN_FREE_MM, pageRight);
+    if (handle.includes("n")) y0 = clamp(sy0 + dy, 0, sy1 - MIN_FREE_MM);
+    if (handle.includes("s")) y1 = clamp(sy1 + dy, sy0 + MIN_FREE_MM, pageH);
+    onSlotRect(drag.id, [x0, y0, x1, y1]);
+  };
+
+  const handleSlotPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    slotDragRef.current = null;
+    setDraggingSlot(null);
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const handleTextPointerDown = (event: React.PointerEvent<HTMLDivElement>, text: TextElement) => {
     if (event.button !== 0) return;
@@ -168,17 +286,27 @@ export default function SpreadCanvas({
             className={[
               "slot",
               slot.role === "background" ? "slot-background" : "",
+              slot.role === "free" ? "slot-free" : "",
+              slot.role === "free" && slot.fit === "contain" && photo ? "slot-fit-contain" : "",
               selected ? "selected" : "",
               isDragOver ? "drag-over" : "",
+              draggingSlot === slot.id ? "dragging" : "",
               photo ? "has-photo" : "empty",
             ]
               .filter(Boolean)
               .join(" ")}
-            style={box(slot.rect)}
+            style={{ ...box(slot.rect), cursor: slot.role === "free" ? "move" : undefined }}
             onPointerDown={(event) => {
-              event.stopPropagation();
-              onSelect({ kind: "slot", id: slot.id });
+              if (slot.role === "free") {
+                handleFreePointerDown(event, slot);
+              } else {
+                event.stopPropagation();
+                onSelect({ kind: "slot", id: slot.id });
+              }
             }}
+            onPointerMove={slot.role === "free" ? handleSlotPointerMove : undefined}
+            onPointerUp={slot.role === "free" ? handleSlotPointerUp : undefined}
+            onPointerCancel={slot.role === "free" ? handleSlotPointerUp : undefined}
             onDragOver={(event) => {
               event.preventDefault();
               event.stopPropagation();
@@ -206,7 +334,7 @@ export default function SpreadCanvas({
                 alt={photo.original_name}
                 draggable={false}
                 style={{
-                  objectFit: "cover",
+                  objectFit: slot.fit === "contain" ? "contain" : "cover",
                   objectPosition: `${slot.focus_x * 100}% ${slot.focus_y * 100}%`,
                   transform: `scale(${slot.zoom})`,
                   transformOrigin: `${slot.focus_x * 100}% ${slot.focus_y * 100}%`,
@@ -215,12 +343,40 @@ export default function SpreadCanvas({
             ) : (
               <div className="slot-placeholder">
                 <span className="slot-icon">{slot.role === "background" ? "▧" : "＋"}</span>
-                <span>{slot.role === "background" ? "Hintergrund" : "Foto ablegen"}</span>
+                <span>
+                  {slot.role === "background"
+                    ? "Hintergrund"
+                    : slot.role === "free"
+                      ? "Foto ablegen · frei platzierbar"
+                      : "Foto ablegen"}
+                </span>
               </div>
             )}
+            {selected && slot.role === "free" &&
+              FREE_HANDLES.map((handle) => (
+                <span
+                  key={handle.id}
+                  className="slot-handle"
+                  style={{
+                    left: `${handle.x * 100}%`,
+                    top: `${handle.y * 100}%`,
+                    cursor: handle.cursor,
+                  }}
+                  onPointerDown={(event) => handleResizePointerDown(event, slot, handle.id)}
+                  title="Größe ändern"
+                />
+              ))}
             {selected && photo && (
               <span className="slot-badge">
                 {slotSide(spread, slot, foldX) === "left" ? "L" : "R"} · {slot.zoom.toFixed(1)}×
+                {slot.role === "free"
+                  ? ` · ${Math.round(slot.rect[2] - slot.rect[0])}×${Math.round(slot.rect[3] - slot.rect[1])} mm`
+                  : ""}
+              </span>
+            )}
+            {selected && !photo && slot.role === "free" && (
+              <span className="slot-badge">
+                {Math.round(slot.rect[2] - slot.rect[0])}×{Math.round(slot.rect[3] - slot.rect[1])} mm
               </span>
             )}
           </div>

@@ -26,7 +26,7 @@ from uuid import uuid4
 
 from . import settings
 from .config import DEFAULT_BOOKS_DIR, LEGACY_PROJECTS_DIR, LIBRARY_FILE, RESOURCE_ROOT, external_env
-from .layouts import default_spreads, make_spread, page_slots
+from .layouts import MAX_FREE_PER_PAGE, count_free_slots, default_spreads, make_spread, page_slots
 from .library import Library
 from .models import PhotoAsset, Project, ProjectSummary, Spread, utcnow
 from .presets import get_preset, validate_page_count
@@ -172,8 +172,24 @@ def _atomic_write_json(path: Path, data) -> None:
     os.replace(tmp, path)
 
 
+def validate_free_slots(project: Project, preset) -> None:
+    """At most MAX_FREE_PER_PAGE free frames per printed page."""
+    page_w = float(preset.trim_mm[0])
+    for spread in project.spreads:
+        for side in ("left", "right"):
+            if count_free_slots(spread, side, page_w) > MAX_FREE_PER_PAGE:
+                raise ValueError(
+                    f"Maximal {MAX_FREE_PER_PAGE} freie Bildfelder pro Seite "
+                    f"(Spread {spread.id}, {'linke' if side == 'left' else 'rechte'} Seite)."
+                )
+
+
 def save_project(project: Project) -> Project:
     """Persist project.json atomically; fails clearly if folder is missing."""
+    try:
+        validate_free_slots(project, get_preset(project.preset_id))
+    except KeyError:
+        pass  # unknown preset is reported by the API layer
     project.updated_at = utcnow()
     directory = project_dir(project.id)
     if not directory.is_dir():

@@ -1,6 +1,8 @@
 export type Rect = [number, number, number, number];
 
-export type SlotRole = "photo" | "background";
+export type SlotRole = "photo" | "background" | "free";
+/** "cover" = cropped/filled (Ausschnitt), "contain" = whole photo visible. */
+export type SlotFit = "cover" | "contain";
 export type SpreadLayout = "none" | "hero" | "background";
 export type TextFont = "sans" | "serif";
 export type TextAlign = "left" | "center" | "right";
@@ -16,6 +18,7 @@ export interface ImageSlot {
   focus_x: number;
   focus_y: number;
   role: SlotRole;
+  fit: SlotFit;
 }
 
 export interface TextElement {

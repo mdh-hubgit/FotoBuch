@@ -88,11 +88,38 @@ def run_preflight(project, preset) -> PreflightReport:
     image_count = 0
 
     # -------------------------------------------------------------- slots
+    from .layouts import MAX_FREE_PER_PAGE, count_free_slots
+
     for index, spread in enumerate(project.spreads):
+        for side in ("left", "right"):
+            if count_free_slots(spread, side, trim_w) > MAX_FREE_PER_PAGE:
+                errors.append(_err(
+                    "too_many_free_slots",
+                    f"Maximal {MAX_FREE_PER_PAGE} freie Bildfelder pro Seite "
+                    f"({'linke' if side == 'left' else 'rechte'} Seite).",
+                    spread_index=index,
+                ))
         for slot in spread.slots:
             rect = slot.rect
             slot_w = max(1e-6, rect[2] - rect[0])
             slot_h = max(1e-6, rect[3] - rect[1])
+
+            if slot.role == "free":
+                side = "left" if (rect[0] + rect[2]) / 2.0 < fold else "right"
+                offset = 0.0 if side == "left" else trim_w
+                outside = (
+                    rect[0] < offset - 1e-6
+                    or rect[2] > offset + trim_w + 1e-6
+                    or rect[1] < -1e-6
+                    or rect[3] > trim_h + 1e-6
+                    or rect[0] < fold - 1e-6 < rect[2]
+                )
+                if outside:
+                    warnings.append(_warn(
+                        "free_slot_outside_page",
+                        "Freies Bildfeld liegt außerhalb seiner Seite oder an der Falz.",
+                        spread_index=index, element_id=slot.id,
+                    ))
 
             if not slot.photo_id:
                 warnings.append(_warn(
@@ -122,6 +149,7 @@ def run_preflight(project, preset) -> PreflightReport:
             dpi = geometry.effective_dpi(
                 img_w, img_h, slot_w, slot_h,
                 slot.zoom, slot.focus_x, slot.focus_y,
+                fit=getattr(slot, "fit", "cover"),
             )
             if dpi < float(preset.min_dpi):
                 errors.append(_err(

@@ -385,3 +385,34 @@ def test_export_is_blocked_by_preflight_errors(
     blocked = client.post(f"/api/projects/{project_id}/export")
     assert blocked.status_code == 400
     assert "Preflight" in blocked.json()["detail"]
+
+
+def test_save_rejects_more_than_five_free_slots_per_page(client, created_projects) -> None:
+    project = _create_project(client, created_projects)
+    body = dict(project)
+    spread = dict(body["spreads"][1])  # pages 2 (left) / 3 (right), page width 210 mm
+    free = [
+        {
+            "id": f"free{i}",
+            "rect": [220.0, 10.0 + i * 20, 280.0, 25.0 + i * 20],
+            "photo_id": None,
+            "zoom": 1.0,
+            "focus_x": 0.5,
+            "focus_y": 0.5,
+            "role": "free",
+            "fit": "cover",
+        }
+        for i in range(5)
+    ]
+    spread["slots"] = list(spread["slots"]) + free
+    body["spreads"] = list(body["spreads"])
+    body["spreads"][1] = spread
+
+    ok = client.put(f"/api/projects/{project['id']}", json=body)
+    assert ok.status_code == 200, ok.text
+
+    spread["slots"] = list(spread["slots"]) + [{**free[0], "id": "free6", "rect": [220.0, 150.0, 280.0, 165.0]}]
+    body["spreads"][1] = spread
+    rejected = client.put(f"/api/projects/{project['id']}", json=body)
+    assert rejected.status_code == 400
+    assert "freie Bildfelder" in rejected.text

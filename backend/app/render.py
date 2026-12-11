@@ -146,16 +146,32 @@ def _prepare_jpeg(img: Image.Image, crop_box, slot_w_mm: float, slot_h_mm: float
 def _draw_image_rect_pdf(canvas, img: Image.Image, rect_mm, page_w_mm: float,
                          page_h_mm: float, bleed_mm: float, tmpfiles: list[str],
                          zoom: float = 1.0, focus_x: float = 0.5, focus_y: float = 0.5,
-                         clip_mm=None, clip_page_pdf=None) -> None:
-    """Draw image cover-cropped into rect (page-local mm), clipped."""
+                         clip_mm=None, clip_page_pdf=None, fit: str = "cover") -> None:
+    """Draw image into rect (page-local mm), clipped.
+
+    fit="cover" crops the photo to fill the rect; fit="contain" shows the
+    whole photo inside the rect (letterboxed, transparent margins stay page).
+    """
     x0, y0, x1, y1 = rect_mm
     slot_w_mm = max(1e-6, float(x1) - float(x0))
     slot_h_mm = max(1e-6, float(y1) - float(y0))
-    crop_box = geometry.cover_crop_box(
-        img.width, img.height, slot_w_mm, slot_h_mm, zoom, focus_x, focus_y
-    )
-    tmp = _prepare_jpeg(img, crop_box, slot_w_mm, slot_h_mm, tmpfiles)
-    px0, py0, px1, py1 = _rect_to_pdf_pt(rect_mm, page_w_mm, page_h_mm, bleed_mm)
+    if fit == "contain":
+        dx, dy, disp_w, disp_h = geometry.contain_display_rect(
+            img.width, img.height, slot_w_mm, slot_h_mm, zoom, focus_x, focus_y
+        )
+        tmp = _prepare_jpeg(
+            img, (0, 0, img.width, img.height), disp_w, disp_h, tmpfiles
+        )
+        draw_rect_mm = (x0 + dx, y0 + dy, x0 + dx + disp_w, y0 + dy + disp_h)
+    else:
+        crop_box = geometry.cover_crop_box(
+            img.width, img.height, slot_w_mm, slot_h_mm, zoom, focus_x, focus_y
+        )
+        tmp = _prepare_jpeg(img, crop_box, slot_w_mm, slot_h_mm, tmpfiles)
+        draw_rect_mm = rect_mm
+    px0, py0, px1, py1 = _rect_to_pdf_pt(draw_rect_mm, page_w_mm, page_h_mm, bleed_mm)
+    # clip to the slot rect (matters for contain with zoom overflow)
+    cx0, cy0, cx1, cy1 = _rect_to_pdf_pt(rect_mm, page_w_mm, page_h_mm, bleed_mm)
 
     canvas.saveState()
     # clip to page
@@ -165,7 +181,7 @@ def _draw_image_rect_pdf(canvas, img: Image.Image, rect_mm, page_w_mm: float,
         canvas.clipPath(p, stroke=0, fill=0)
     # clip to target rect (tight), slight inset epsilon not needed
     p = canvas.beginPath()
-    p.rect(px0, py0, px1 - px0, py1 - py0)
+    p.rect(cx0, cy0, cx1 - cx0, cy1 - cy0)
     canvas.clipPath(p, stroke=0, fill=0)
     canvas.drawImage(tmp, px0, py0, px1 - px0, py1 - py0,
                      preserveAspectRatio=False, mask=None)
@@ -306,10 +322,12 @@ def _draw_pdf_text(canvas, elem: TextElement, page_w_mm: float, page_h_mm: float
 # ---------------------------------------------------------------- preview
 
 def _sorted_slots(slots: list[ImageSlot]) -> list[ImageSlot]:
-    """Stable sort: background role first, photo slots keep original order."""
+    """Stable sort: background first, then template photos, free frames on top."""
     backgrounds = [s for s in slots if s.role == "background"]
-    photos = [s for s in slots if s.role != "background"]
-    return backgrounds + photos
+    photos = [s for s in slots if s.role == "photo"]
+    free = [s for s in slots if s.role == "free"]
+    others = [s for s in slots if s.role not in ("background", "photo", "free")]
+    return backgrounds + photos + others + free
 
 
 def render_spread_preview(project, preset, spread_index: int, width_px: int = 1200) -> bytes:
@@ -349,16 +367,40 @@ def render_spread_preview(project, preset, spread_index: int, width_px: int = 12
         slot_w_mm = max(1e-6, float(x1) - float(x0))
         slot_h_mm = max(1e-6, float(y1) - float(y0))
         try:
-            crop_box = geometry.cover_crop_box(
-                photo.width, photo.height, slot_w_mm, slot_h_mm,
-                slot.zoom, slot.focus_x, slot.focus_y,
-            )
-            cropped = photo.crop(crop_box).convert("RGB").resize(
-                (slot_w_px, slot_h_px), Image.Resampling.LANCZOS
-            )
+            if getattr(slot, "fit", "cover") == "contain":
+                dx, dy, disp_w, disp_h = geometry.contain_display_rect(
+                    photo.width, photo.height, slot_w_mm, slot_h_mm,
+                    slot.zoom, slot.focus_x, slot.focus_y,
+                )
+                disp_w_px = max(1, int(round(disp_w * scale)))
+                disp_h_px = max(1, int(round(disp_h * scale)))
+                cropped = photo.convert("RGB").resize(
+                    (disp_w_px, disp_h_px), Image.Resampling.LANCZOS
+                )
+                paste_x = px0 + int(round(dx * scale))
+                paste_y = py0 + int(round(dy * scale))
+                # clip to the slot rect (zoom overflow must not spill over)
+                vis_x0 = max(px0, paste_x)
+                vis_y0 = max(py0, paste_y)
+                vis_x1 = min(px1, paste_x + disp_w_px)
+                vis_y1 = min(py1, paste_y + disp_h_px)
+                if vis_x1 > vis_x0 and vis_y1 > vis_y0:
+                    piece = cropped.crop(
+                        (vis_x0 - paste_x, vis_y0 - paste_y,
+                         vis_x1 - paste_x, vis_y1 - paste_y)
+                    )
+                    img.paste(piece, (vis_x0, vis_y0))
+            else:
+                crop_box = geometry.cover_crop_box(
+                    photo.width, photo.height, slot_w_mm, slot_h_mm,
+                    slot.zoom, slot.focus_x, slot.focus_y,
+                )
+                cropped = photo.crop(crop_box).convert("RGB").resize(
+                    (slot_w_px, slot_h_px), Image.Resampling.LANCZOS
+                )
+                img.paste(cropped, (px0, py0))
         except (ValueError, OSError):
             continue
-        img.paste(cropped, (px0, py0))
 
     # ---- texts
     for elem in spread.texts:
@@ -488,6 +530,7 @@ def render_inside_pdf(project, preset, out_path, progress_cb=None) -> dict:
                     canvas, img, page_local, page_w_mm, page_h_mm, bleed, tmpfiles,
                     zoom=slot.zoom, focus_x=slot.focus_x, focus_y=slot.focus_y,
                     clip_page_pdf=page_clip,
+                    fit=getattr(slot, "fit", "cover"),
                 )
                 canvas.restoreState()
                 img.close()

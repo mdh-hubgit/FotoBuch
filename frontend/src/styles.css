@@ -1004,6 +1004,33 @@ code {
   font-size: 12px;
 }
 
+.slot-free {
+  border: 1.5px dashed var(--accent);
+  z-index: 6;
+}
+
+.slot-free.dragging {
+  opacity: 0.85;
+}
+
+/* Letterbox area of a contain free frame stays transparent (page shows through). */
+.slot-fit-contain {
+  background: transparent;
+}
+
+.slot-handle {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  background: #fff;
+  border: 2px solid var(--accent);
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+  z-index: 7;
+  touch-action: none;
+  box-sizing: border-box;
+}
+
 .slot-badge {
   position: absolute;
   right: 4px;

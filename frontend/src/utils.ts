@@ -13,6 +13,15 @@ export const DEFAULT_PAGE_W = 210;
 export const DEFAULT_PAGE_H = 210;
 export const DEFAULT_BLEED = 3;
 
+/** Freely placed frames per printed page. */
+export const MAX_FREE_PER_PAGE = 5;
+
+export function countFreeSlots(spread: Spread, side: "left" | "right", pageW: number): number {
+  return spread.slots.filter(
+    (slot) => slot.role === "free" && slotSide(spread, slot, pageW) === side,
+  ).length;
+}
+
 export function uid(prefix: string): string {
   return `${prefix}${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 }
@@ -93,6 +102,7 @@ function layoutSlots(
       focus_x: 0.5,
       focus_y: 0.5,
       role: "photo" as const,
+      fit: "cover" as const,
     };
   });
 }
@@ -161,6 +171,7 @@ export function applySpreadLayout(
     focus_x: 0.5,
     focus_y: 0.5,
     role,
+    fit: "cover" as const,
   }));
 
   if (layoutId === "hero") {
@@ -180,6 +191,13 @@ export function effectiveDpi(
   const wMm = slot.rect[2] - slot.rect[0];
   const hMm = slot.rect[3] - slot.rect[1];
   if (wMm <= 0 || hMm <= 0) return null;
+  if (slot.fit === "contain") {
+    // Displayed size = whole photo fitted inside the slot (zoom scales up).
+    const scale = Math.min(wMm / photo.width, hMm / photo.height) * slot.zoom;
+    const dispW = photo.width * scale;
+    const dispH = photo.height * scale;
+    return Math.round(Math.min(photo.width / (dispW / 25.4), photo.height / (dispH / 25.4)));
+  }
   const dpiX = photo.width / (wMm / 25.4);
   const dpiY = photo.height / (hMm / 25.4);
   return Math.round(Math.min(dpiX, dpiY));

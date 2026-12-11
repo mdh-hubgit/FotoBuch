@@ -6,6 +6,8 @@ from .models import ImageSlot, PageLayouts, Spread
 
 Rect = tuple[float, float, float, float]
 
+MAX_FREE_PER_PAGE = 5
+
 # Layout templates are generated from the preset's trim size.  The same
 # margins work for 21 x 21 cm and for legacy 30 x 30 cm books; only the page
 # width/height and the bleed area change.
@@ -287,6 +289,22 @@ def spread_for_page(spreads: list[Spread], page_no: int) -> tuple[int, str] | No
         if spread.right_page == page_no:
             return index, "right"
     return None
+
+
+def count_free_slots(spread: Spread, side: str, page_w: float = 300.0) -> int:
+    """Number of free frames whose center lies on the given page side."""
+    return sum(
+        1
+        for slot in spread.slots
+        if slot.role == "free" and side_for_slot(spread, slot, page_w) == side
+    )
+
+
+def make_free_slot(rect: Rect, fit: str = "cover") -> ImageSlot:
+    """A freely placed frame; rect is in spread coordinates (mm)."""
+    if fit not in ("cover", "contain"):
+        raise ValueError("fit must be 'cover' or 'contain'")
+    return ImageSlot(id=_id("sl"), rect=rect, role="free", fit=fit)
 
 
 def side_for_slot(spread: Spread, slot: ImageSlot, page_w: float = 300.0) -> str | None:

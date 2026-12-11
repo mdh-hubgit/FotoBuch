@@ -14,10 +14,12 @@ import type {
 } from "../types";
 import {
   clamp,
+  countFreeSlots,
   coverGeometry,
   effectiveDpi,
   formatDate,
   formatBytes,
+  MAX_FREE_PER_PAGE,
   slotSide,
 } from "../utils";
 
@@ -41,6 +43,8 @@ interface Props {
   canDeletePages: boolean;
   onUpdateSlot: (slotId: string, patch: Partial<ImageSlot>, record?: boolean) => void;
   onAssignPhoto: (slotId: string, photoId: string | null) => void;
+  onAddFreeSlot: (side: "left" | "right") => void;
+  onDeleteFreeSlot: (slotId: string) => void;
   onAddText: () => void;
   onUpdateText: (textId: string, patch: Partial<TextElement>, record?: boolean) => void;
   onDeleteText: (textId: string) => void;
@@ -127,6 +131,8 @@ export default function Inspector(props: Props) {
     canDeletePages,
     onUpdateSlot,
     onAssignPhoto,
+    onAddFreeSlot,
+    onDeleteFreeSlot,
     onAddText,
     onUpdateText,
     onDeleteText,
@@ -189,6 +195,22 @@ export default function Inspector(props: Props) {
     `${((rect[2] - rect[0]) / total) * 100}%`;
   const pctHeight = (rect: [number, number, number, number], total: number) =>
     `${((rect[3] - rect[1]) / total) * 100}%`;
+
+  const freeCountTarget = countFreeSlots(spread, targetSide, pageW);
+
+  const setFreeSize = (axis: "w" | "h", value: number) => {
+    if (!selectedSlot || selectedSlot.role !== "free") return;
+    const side = slotSide(spread, selectedSlot, foldX);
+    const pageLeft = side === "left" ? 0 : pageW;
+    const [x0, y0, x1, y1] = selectedSlot.rect;
+    if (axis === "w") {
+      const nx1 = Math.min(pageLeft + pageW, x0 + clamp(value || 10, 10, pageW));
+      onUpdateSlot(selectedSlot.id, { rect: [x0, y0, nx1, y1] }, false);
+    } else {
+      const ny1 = Math.min(pageH, y0 + clamp(value || 10, 10, pageH));
+      onUpdateSlot(selectedSlot.id, { rect: [x0, y0, x1, ny1] }, false);
+    }
+  };
 
   return (
     <aside className="inspector">
@@ -269,6 +291,26 @@ export default function Inspector(props: Props) {
               „Hero“ ersetzt alle Rahmen durch ein randabfallendes Foto. „Hintergrund“ legt ein
               Foto hinter die bestehenden Rahmen.
             </p>
+
+            <h3 className="spaced">Freie Bildfelder</h3>
+            <p className="hint">
+              Ein leeres Rechteck, das du frei auf der Seite platzierst (ziehen) und dessen Größe
+              du mit den Griffen einstellst. Maximal {MAX_FREE_PER_PAGE} pro Seite. Das Foto
+              wird darin als Ausschnitt (cropped) oder komplett sichtbar gezeigt.
+            </p>
+            <div className="button-row">
+              <button
+                className="btn small"
+                disabled={!sideAvailable || freeCountTarget >= MAX_FREE_PER_PAGE}
+                onClick={() => onAddFreeSlot(targetSide)}
+              >
+                + Freies Bildfeld ({targetSide === "left" ? "links" : "rechts"})
+              </button>
+            </div>
+            <div className="muted small">
+              {freeCountTarget}/{MAX_FREE_PER_PAGE} auf der Zielseite
+              {freeCountTarget >= MAX_FREE_PER_PAGE ? " – Limit erreicht" : ""}
+            </div>
           </section>
         )}
 
@@ -276,10 +318,28 @@ export default function Inspector(props: Props) {
           <section className="panel">
             <h3>Bild</h3>
             {!selectedSlot ? (
-              <p className="empty-note">
-                Wähle einen Bildrahmen auf der Doppelseite aus oder ziehe ein Foto aus der Leiste
-                hinein.
-              </p>
+              <>
+                <p className="empty-note">
+                  Wähle einen Bildrahmen auf der Doppelseite aus oder ziehe ein Foto aus der Leiste
+                  hinein.
+                </p>
+                <div className="button-row">
+                  <button
+                    className="btn small"
+                    disabled={
+                      (autoSide === "left" ? spread.left_page === null : spread.right_page === null) ||
+                      countFreeSlots(spread, autoSide, pageW) >= MAX_FREE_PER_PAGE
+                    }
+                    onClick={() => onAddFreeSlot(autoSide)}
+                  >
+                    + Freies Bildfeld ({autoSide === "left" ? "links" : "rechts"})
+                  </button>
+                </div>
+                <p className="hint">
+                  Oder im Tab „Layout“ ein leeres Rechteck einfügen und frei auf der Seite
+                  platzieren.
+                </p>
+              </>
             ) : (
               <>
                 <div className="selected-asset">
@@ -291,7 +351,9 @@ export default function Inspector(props: Props) {
                         ? `${selectedPhoto.width} × ${selectedPhoto.height} px · ${formatBytes(selectedPhoto.bytes)}`
                         : selectedSlot.role === "background"
                           ? "Hintergrundrahmen"
-                          : "Foto-Rahmen"}
+                          : selectedSlot.role === "free"
+                            ? "Freier Rahmen (frei platzierbar)"
+                            : "Foto-Rahmen"}
                     </div>
                     <div className="muted small">
                       Rahmen:{" "}
@@ -315,6 +377,14 @@ export default function Inspector(props: Props) {
                   >
                     Entfernen
                   </button>
+                  {selectedSlot.role === "free" && (
+                    <button
+                      className="btn small ghost danger"
+                      onClick={() => onDeleteFreeSlot(selectedSlot.id)}
+                    >
+                      Rahmen löschen
+                    </button>
+                  )}
                   <input
                     ref={replaceInputRef}
                     type="file"
@@ -327,6 +397,58 @@ export default function Inspector(props: Props) {
                     }}
                   />
                 </div>
+
+                {selectedSlot.role === "free" && (
+                  <>
+                    <div className="field">
+                      <span>Foto-Anpassung</span>
+                      <div className="segmented">
+                        <button
+                          className={selectedSlot.fit === "cover" ? "active" : ""}
+                          onClick={() => onUpdateSlot(selectedSlot.id, { fit: "cover" }, true)}
+                          title="Foto füllt den Rahmen, Überstand wird abgeschnitten (Ausschnitt)"
+                        >
+                          Ausschnitt (cropped)
+                        </button>
+                        <button
+                          className={selectedSlot.fit === "contain" ? "active" : ""}
+                          onClick={() => onUpdateSlot(selectedSlot.id, { fit: "contain" }, true)}
+                          title="Das ganze Foto ist sichtbar, Rest bleibt frei"
+                        >
+                          Komplett sichtbar
+                        </button>
+                      </div>
+                    </div>
+                    <div className="field-row">
+                      <label className="field">
+                        <span>Breite (mm)</span>
+                        <input
+                          type="number"
+                          min={10}
+                          max={Math.round(pageW)}
+                          step={1}
+                          value={Math.round(selectedSlot.rect[2] - selectedSlot.rect[0])}
+                          onChange={(event) => setFreeSize("w", Number(event.target.value))}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>Höhe (mm)</span>
+                        <input
+                          type="number"
+                          min={10}
+                          max={Math.round(pageH)}
+                          step={1}
+                          value={Math.round(selectedSlot.rect[3] - selectedSlot.rect[1])}
+                          onChange={(event) => setFreeSize("h", Number(event.target.value))}
+                        />
+                      </label>
+                    </div>
+                    <p className="hint">
+                      Rahmen auf der Seite ziehen zum Verschieben, Griffe an den Ecken/Kanten zum
+                      Skalieren.
+                    </p>
+                  </>
+                )}
 
                 <label className="field range-field">
                   <span>
